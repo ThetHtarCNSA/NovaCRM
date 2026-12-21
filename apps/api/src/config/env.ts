@@ -6,7 +6,10 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   API_PORT: z.coerce.number().int().positive().default(4000),
   WEB_ORIGIN: z.string().default('http://localhost:3000'),
+  /** Owner role: migrations and seed only. */
   DATABASE_URL: z.string().url(),
+  /** RLS-restricted app role used by the API at runtime (created by db:migrate). */
+  DATABASE_APP_URL: z.string().url(),
   REDIS_URL: z.string().url(),
 });
 

@@ -17,6 +17,7 @@
     "lint:fix": "eslint . --fix",
     "typecheck": "npm run build -w @novacrm/shared && npm run typecheck --workspaces --if-present",
     "test": "npm run build -w @novacrm/shared && npm run test --workspaces --if-present",
+    "test:db": "npm run test:db -w @novacrm/api",
     "test:e2e": "npm run test:e2e -w @novacrm/web",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

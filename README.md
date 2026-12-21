@@ -31,11 +31,23 @@ Health check: <http://localhost:4000/health>
 | `npm run format`     | Format all files with Prettier                    |
 | `npm run typecheck`  | TypeScript type-check in every workspace          |
 | `npm test`           | Unit tests (Vitest) in every workspace            |
+| `npm run test:db`    | Database tests incl. RLS isolation (needs Docker) |
 | `npm run test:e2e`   | End-to-end tests (Playwright, starts the web app) |
-| `npm run db:migrate` | Apply pending Kysely migrations                   |
-| `npm run db:seed`    | Seed demo data                                    |
+| `npm run db:migrate` | Apply migrations + create the app DB role         |
+| `npm run db:seed`    | Seed demo tenant and users (local only)           |
 
 First-time e2e setup: `npx playwright install chromium` (run inside `apps/web`).
+
+## Database roles and tenant isolation
+
+- `DATABASE_URL` is the **owner** role. Only `db:migrate` and `db:seed` use it.
+- `DATABASE_APP_URL` is the role the **API** uses. It is not superuser and not
+  table owner, so PostgreSQL Row-Level Security always applies.
+  `db:migrate` creates it.
+- Tenant data is only visible inside `withTenant(db, tenantId, trx => ...)`
+  (`apps/api/src/database/tenant-context.ts`). Without it, queries return no rows.
+
+Demo login after seeding: `admin@example.co.jp` / `demo1234` (local only).
 
 ## Layout
 
