@@ -11,6 +11,15 @@ const envSchema = z.object({
   /** RLS-restricted app role used by the API at runtime (created by db:migrate). */
   DATABASE_APP_URL: z.string().url(),
   REDIS_URL: z.string().url(),
+  /** Absolute lifetime of a normal login session (browser-session cookie). */
+  SESSION_TTL_HOURS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .max(24 * 30)
+    .default(12),
+  /** Lifetime of a "remember me" login (persistent cookie with Max-Age). */
+  SESSION_REMEMBER_DAYS: z.coerce.number().int().positive().max(365).default(30),
 });
 
 export type Env = z.infer<typeof envSchema>;

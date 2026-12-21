@@ -1,0 +1,21 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
+
+/** The authenticated caller, resolved from the session cookie by AuthGuard. */
+export interface AuthContext {
+  sessionId: string;
+  tenantId: string;
+  userId: string;
+}
+
+/**
+ * The parts of the Express request the API uses. Typed against node:http so
+ * the API does not need @types/express.
+ */
+export interface HttpRequest extends IncomingMessage {
+  ip?: string;
+  body?: unknown;
+  /** Set by AuthGuard on every authenticated request. */
+  auth?: AuthContext;
+}
+
+export type HttpResponse = ServerResponse;

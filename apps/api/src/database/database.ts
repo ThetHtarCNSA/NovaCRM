@@ -52,6 +52,8 @@ export interface UsersTable extends TenantScoped {
   password_hash: string | null;
   status: Generated<UserStatus>;
   failed_login_count: Generated<number>;
+  /** Temporary lock after too many failed logins (null = not locked). */
+  locked_until: Date | null;
   last_login_at: Date | null;
   locale: Generated<'ja' | 'en'>;
   time_zone: Generated<string>;

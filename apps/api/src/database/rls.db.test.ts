@@ -259,6 +259,7 @@ describe('auth_find_user_for_login()', () => {
     password_hash: string | null;
     status: string;
     failed_login_count: number;
+    locked_until: Date | null;
   };
   const find = async (email: string) =>
     (await sql<LoginRow>`select * from auth_find_user_for_login(${email})`.execute(app)).rows;
@@ -272,6 +273,7 @@ describe('auth_find_user_for_login()', () => {
         password_hash: 'hash',
         status: 'active',
         failed_login_count: 0,
+        locked_until: null,
       },
     ]);
   });
@@ -279,7 +281,14 @@ describe('auth_find_user_for_login()', () => {
   it('returns only the login columns', async () => {
     const rows = await find(A.email);
     expect(Object.keys(rows[0]!).sort()).toEqual(
-      ['failed_login_count', 'password_hash', 'status', 'tenant_id', 'user_id'].sort(),
+      [
+        'failed_login_count',
+        'locked_until',
+        'password_hash',
+        'status',
+        'tenant_id',
+        'user_id',
+      ].sort(),
     );
   });
 
@@ -301,16 +310,26 @@ describe('auth_find_user_for_login()', () => {
     }
   });
 
-  it('is executable by the app role only, with a fixed search_path', async () => {
-    const { rows } = await sql<{ public_exec: number; app_exec: boolean; config: string[] }>`
-      select
-        (select count(*)::int from aclexplode(p.proacl) a
-          where a.grantee = 0 and a.privilege_type = 'EXECUTE') as public_exec,
-        has_function_privilege('novacrm_app_rw', p.oid, 'EXECUTE') as app_exec,
-        p.proconfig as config
-      from pg_proc p where p.proname = 'auth_find_user_for_login'
-    `.execute(owner);
-    expect(rows[0]).toMatchObject({ public_exec: 0, app_exec: true });
-    expect(rows[0]?.config).toEqual(['search_path=pg_catalog, pg_temp']);
-  });
+  it.each(['auth_find_user_for_login', 'auth_find_session'])(
+    '%s is SECURITY DEFINER, executable by the app role only, with a fixed search_path',
+    async (name) => {
+      const { rows } = await sql<{
+        public_exec: number;
+        app_exec: boolean;
+        secdef: boolean;
+        config: string[];
+      }>`
+        select
+          (select count(*)::int from aclexplode(p.proacl) a
+            where a.grantee = 0 and a.privilege_type = 'EXECUTE') as public_exec,
+          has_function_privilege('novacrm_app_rw', p.oid, 'EXECUTE') as app_exec,
+          p.prosecdef as secdef,
+          p.proconfig as config
+        from pg_proc p where p.proname = ${name}
+      `.execute(owner);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ public_exec: 0, app_exec: true, secdef: true });
+      expect(rows[0]?.config).toEqual(['search_path=pg_catalog, public, pg_temp']);
+    },
+  );
 });
