@@ -3,9 +3,37 @@
     "title": "NovaCRM",
     "description": "Metadata-driven, multi-tenant CRM"
   },
+  "Login": {
+    "pageTitle": "Log in",
+    "heading": "Welcome back",
+    "subheading": "Sign in to NovaCRM",
+    "email": "Email",
+    "password": "Password",
+    "rememberMe": "Keep me signed in",
+    "submit": "Log in",
+    "submitting": "Logging in…"
+  },
+  "LoginErrors": {
+    "invalidCredentials": "The email address or password is incorrect.",
+    "accountLocked": "This account is temporarily locked after too many failed logins. Please try again later.",
+    "accountLockedByAdmin": "This account is locked. Please contact your system administrator.",
+    "invalidInput": "Please enter a valid email address and password.",
+    "network": "Could not reach the server. Please try again later.",
+    "unknown": "Could not log in. Please try again later."
+  },
+  "LocaleSwitch": {
+    "label": "Display language",
+    "ja": "日本語",
+    "en": "EN"
+  },
+  "Header": {
+    "homeLink": "NovaCRM home",
+    "signedInAs": "Signed in as {name}",
+    "logout": "Log out"
+  },
   "Home": {
-    "heading": "Welcome to NovaCRM",
-    "lead": "The development environment is ready.",
-    "switchLanguage": "日本語"
+    "pageTitle": "Home",
+    "greeting": "Hello, {name}",
+    "lead": "Welcome to NovaCRM."
   }
 }

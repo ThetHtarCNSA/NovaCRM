@@ -28,6 +28,15 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      redis:
+        image: redis:8
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     env:
       # CI-only throwaway credentials (same as local docker-compose).
       DATABASE_URL: postgres://novacrm:novacrm@localhost:5432/novacrm
@@ -68,6 +77,9 @@ jobs:
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
         working-directory: apps/web
+
+      - name: Seed demo data (for E2E login)
+        run: npm run db:seed
 
       - name: E2E tests
         run: npm run test:e2e
