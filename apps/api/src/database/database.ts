@@ -1,4 +1,5 @@
 import { type ColumnType, type Generated, Kysely, PostgresDialect } from 'kysely';
+import type { FieldTypeKey } from '@novacrm/shared';
 import { Pool } from 'pg';
 
 /**
@@ -67,6 +68,77 @@ export interface ObjectDefinitionsTable extends TenantScoped {
   plural_en: string;
   description: string | null;
   is_custom: Generated<boolean>;
+  record_name_label_ja: Generated<string>;
+  record_name_label_en: Generated<string>;
+  record_name_type: Generated<'text' | 'auto_number'>;
+  auto_number_format: string | null;
+  auto_number_next: Generated<string>; // bigint: pg returns it as a string
+  allow_reports: Generated<boolean>;
+  allow_activities: Generated<boolean>;
+  track_field_history: Generated<boolean>;
+  allow_chatter: Generated<boolean>;
+  allow_sharing: Generated<boolean>;
+  allow_bulk_api: Generated<boolean>;
+  allow_streaming_api: Generated<boolean>;
+  deployment_status: Generated<'in_development' | 'deployed'>;
+  allow_search: Generated<boolean>;
+  notes_and_attachments: Generated<boolean>;
+  has_tab: Generated<boolean>;
+  help_type: Generated<'standard' | 'url'>;
+  help_url: string | null;
+  color: string | null;
+}
+
+export interface FieldDefinitionsTable extends TenantScoped {
+  object_id: string;
+  api_name: string;
+  label_ja: string;
+  label_en: string;
+  type: FieldTypeKey;
+  is_custom: Generated<boolean>;
+  /** The record-name field (maps to records.name); cannot be deleted or removed from layouts. */
+  is_name_field: Generated<boolean>;
+  required: Generated<boolean>;
+  unique: Generated<boolean>;
+  case_sensitive: Generated<boolean>;
+  external_id: Generated<boolean>;
+  default_value: string | null;
+  length: number | null;
+  decimal_places: number | null;
+  visible_lines: number | null;
+  description: string | null;
+  help_text: string | null;
+  track_history: Generated<boolean>;
+  sort_order: Generated<number>;
+  in_layout: Generated<boolean>;
+  /** Type-specific settings (see splitFieldSettings in @novacrm/shared). */
+  config: ColumnType<Record<string, unknown>, string | undefined, string>;
+}
+
+export interface PicklistValuesTable extends TenantScoped {
+  field_id: string;
+  /** Stored in records; labels are display-only. */
+  api_name: string;
+  label_ja: string;
+  label_en: string;
+  sort_order: Generated<number>;
+  is_default: Generated<boolean>;
+  is_active: Generated<boolean>;
+}
+
+export interface PageLayoutsTable extends TenantScoped {
+  object_id: string;
+  api_name: string;
+  label_ja: string;
+  label_en: string;
+  is_default: Generated<boolean>;
+}
+
+export interface PageLayoutItemsTable extends TenantScoped {
+  object_id: string;
+  layout_id: string;
+  field_id: string;
+  sort_order: Generated<number>;
 }
 
 export interface ObjectPermissionsTable extends TenantScoped {
@@ -101,6 +173,10 @@ export interface Database {
   roles: RolesTable;
   users: UsersTable;
   object_definitions: ObjectDefinitionsTable;
+  field_definitions: FieldDefinitionsTable;
+  picklist_values: PicklistValuesTable;
+  page_layouts: PageLayoutsTable;
+  page_layout_items: PageLayoutItemsTable;
   object_permissions: ObjectPermissionsTable;
   field_permissions: FieldPermissionsTable;
   sessions: SessionsTable;
