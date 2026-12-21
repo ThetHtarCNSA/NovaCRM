@@ -1,6 +1,9 @@
 import { Controller, Get, HttpException, HttpStatus } from '@nestjs/common';
+import { Public } from '../common/public.decorator';
 import { HealthService, type HealthResult } from './health.service';
 
+/** Public: used by load balancers and uptime checks without a session. */
+@Public()
 @Controller('health')
 export class HealthController {
   constructor(private readonly health: HealthService) {}
