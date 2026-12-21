@@ -1,0 +1,181 @@
+# CLAUDE.md — NovaCRM
+
+This file tells Claude Code how to work on this repository. Read it fully before making changes.
+
+## 1. Project in one paragraph
+
+NovaCRM is a Salesforce-style, **metadata-driven, multi-tenant CRM** for Japanese business customers.
+Admins create **custom objects** and **custom fields** (24 field types) from a setup UI, without code.
+Records, forms, list views, detail pages, reports and APIs are generated at runtime from metadata.
+A clickable UI prototype already exists and is the source of truth for screens and behaviour (see §11).
+
+## 2. How to talk to the developer
+
+- **Explain, plan and summarize in Burmese (Myanmar language).** The developer reads Burmese only.
+- Write **code, code comments, commit messages, file names and technical docs in English**.
+- The product UI supports **Japanese (default) and English only**. Never add Burmese text to the product.
+- Before a large change, show a short plan in Burmese and wait for approval.
+- After each task, say in Burmese: what changed, how to run/test it, and what is next.
+- The developer is new to Node.js, Docker and Git: give exact commands for Windows (PowerShell / VS Code terminal).
+
+## 3. Tech stack (do not change without asking)
+
+| Area | Choice |
+|---|---|
+| Runtime | Node.js **26 LTS** |
+| Language | TypeScript (`strict: true`) everywhere |
+| Monorepo | npm workspaces: `apps/api`, `apps/web`, `packages/shared` |
+| Backend | NestJS (REST first; GraphQL later) |
+| Frontend | Next.js (App Router) + React + Tailwind CSS + shadcn/ui |
+| Database | PostgreSQL 17 (Docker locally) |
+| DB access | Kysely (type-safe SQL builder, works with dynamic fields) + Kysely migrations |
+| Cache / jobs | Redis + BullMQ |
+| Auth | Email + password first (argon2 hashing, httpOnly cookie sessions); SSO (SAML/OIDC) later |
+| i18n | `next-intl` with `ja` and `en` message files |
+| Validation | zod (shared schemas in `packages/shared`) |
+| Tests | Vitest (unit), Playwright (e2e) |
+| Lint/format | ESLint + Prettier |
+
+## 4. Repository layout
+
+```
+apps/
+  api/            NestJS app (port 4000)
+    src/modules/  auth, tenants, users, metadata (objects/fields/layouts), records,
+                  permissions, reports, activities, history
+  web/            Next.js app (port 3000)
+    app/[locale]/ ja | en routes
+    messages/     ja.json, en.json
+packages/
+  shared/         field-type registry, zod schemas, formula engine, shared types
+docker-compose.yml  postgres + redis for local development
+.env.example        copy to .env (never commit .env)
+```
+
+## 5. Data architecture
+
+### 5.1 Multi-tenancy
+- Every table has `tenant_id uuid not null`.
+- Enable PostgreSQL **Row-Level Security** on all tenant tables; the API sets `SET LOCAL app.tenant_id = '<id>'` inside each request transaction.
+- Never query without a tenant context. Add a test that proves tenant A cannot read tenant B.
+
+### 5.2 Metadata tables
+- `object_definitions` — api_name (custom ends in `__c`), label_ja, label_en, plural_ja, plural_en, description, is_custom, record_name_label_ja/en, record_name_type (`text` | `auto_number`), auto_number_format, auto_number_next, allow_reports, allow_activities, track_field_history, allow_chatter, allow_sharing, allow_bulk_api, allow_streaming_api, deployment_status (`in_development` | `deployed`), allow_search, notes_and_attachments, has_tab, help_type, help_url, color.
+- `field_definitions` — object_id, api_name (custom ends in `__c`), label_ja, label_en, type, is_custom, required, unique, case_sensitive, external_id, default_value, length, decimal_places, visible_lines, description, help_text, track_history, sort_order, in_layout, and a `config jsonb` for type-specific settings (see §6).
+- `picklist_values`, `page_layouts` (+ `page_layout_items`), `profiles`, `object_permissions` (read/create/edit/delete), `field_permissions` (visible/read_only), `users`, `roles`.
+
+### 5.3 Record storage
+- One table `records`: `id uuid (v7)`, `tenant_id`, `object_id`, `name text`, `owner_id`, `data jsonb`, `created_by`, `created_at`, `updated_by`, `updated_at`, `is_deleted`.
+- Field values live in `data` keyed by field api_name.
+- Add a GIN index on `data`. When a field is marked Unique or External ID, create a **partial unique expression index** for it (case-insensitive unless Case Sensitive is on).
+- Lookup / Master-Detail values store the related record id.
+- Support tables: `record_history` (field, old, new, user, time), `activities`, `notes`.
+
+### 5.4 Rules
+- All writes go through `RecordsService`, which: checks object permission → checks field-level security → validates by field type → assigns auto numbers → saves → writes history → recalculates roll-ups on the parent.
+- Field-level security and object permissions are enforced **in the API**, not only in the UI.
+- Schema changes to metadata must never require a code deploy.
+
+## 6. Field types (all 24 — match Salesforce)
+
+Keep the registry in `packages/shared/src/field-types.ts`. Each type defines: storage shape, zod validator, UI input component, display formatter, allowed options.
+
+| Type key | Salesforce name | Key options / rules |
+|---|---|---|
+| `auto_number` | Auto Number | display format e.g. `A-{0000}`, `{YYYY}{MM}{DD}` tokens, starting number, generate for existing records, external ID; read-only |
+| `formula` | Formula | return type (checkbox, currency, date, datetime, number, percent, text, time), decimal places, blank handling (zero/blank); read-only |
+| `roll_up_summary` | Roll-Up Summary | only on the **master** of a master-detail; COUNT / SUM / MIN / MAX of a child numeric field; read-only |
+| `lookup` | Lookup Relationship | related object, related list label, on delete: clear value **or** restrict delete |
+| `master_detail` | Master-Detail Relationship | custom objects only, max 2 per object, always required, cascade delete, sharing (read only / read-write), allow reparenting |
+| `external_lookup` | External Lookup Relationship | show in the type list but disabled ("requires external object") |
+| `checkbox` | Checkbox | default checked / unchecked |
+| `currency` | Currency | length + decimal places ≤ 18, JPY default 0 decimals |
+| `date` | Date | |
+| `datetime` | Date/Time | |
+| `email` | Email | format check, unique, external ID |
+| `geolocation` | Geolocation | latitude −90..90, longitude −180..180, notation decimal / degrees-minutes-seconds |
+| `number` | Number | length + decimal places ≤ 18, unique, external ID |
+| `percent` | Percent | length + decimal places ≤ 18 |
+| `phone` | Phone | |
+| `picklist` | Picklist | values (one per line), first value as default, sort alphabetically, restrict to defined values |
+| `multi_picklist` | Picklist (Multi-Select) | same as picklist + visible lines; stored as string array |
+| `text` | Text | length 1–255, unique (+ case sensitive), external ID |
+| `text_area` | Text Area | max 255 |
+| `long_text_area` | Text Area (Long) | length up to 131,072, visible lines |
+| `rich_text_area` | Text Area (Rich) | length up to 131,072, visible lines, sanitize HTML on save |
+| `encrypted_text` | Text (Encrypted) | max 175, encrypt at rest (AES-256-GCM, key from env), mask type: all / last four clear / credit card, mask char `*` or `X` |
+| `time` | Time | |
+| `url` | URL | format check, shown as link |
+
+Common options on every editable type: label (ja/en), API name, description, help text, required, default value (where valid), track history.
+
+### 6.1 New Custom Field wizard (4 steps, like Salesforce)
+1. Choose data type (show all 24; disabled types explain why).
+2. Enter details (options from the table above).
+3. Field-level security per profile (Visible / Read-Only).
+4. Add to page layouts.
+
+### 6.2 Formula engine
+- Lives in `packages/shared/src/formula/` as tokenizer → parser → AST → evaluator.
+- **Never use `eval` or `new Function`** (the prototype did; production must not).
+- Functions: IF, AND, OR, NOT, ROUND, ABS, MAX, MIN, MOD, FLOOR, CEILING, TODAY, NOW, TEXT, VALUE, LEN, UPPER, LOWER, LEFT, RIGHT, CONTAINS, ISBLANK, BLANKVALUE, ISPICKVAL, YEAR, MONTH, DAY.
+- Operators: `+ - * / & = <> < > <= >= && ||`. Field references by API name.
+- "Check Syntax" returns a clear error with position. Detect circular references.
+- Full unit tests for every function and operator.
+
+## 7. New Custom Object settings (match Salesforce)
+
+Custom Object Information (label, plural label, object name, description, context-sensitive help) ·
+Record Name label + data type (Text / Auto Number + display format + starting number) ·
+Optional Features (Allow Reports, Allow Activities, Track Field History, Allow in Chatter Groups) ·
+Object Classification (Allow Sharing, Allow Bulk API Access, Allow Streaming API Access) ·
+Deployment Status (In Development — admins only / Deployed) ·
+Search Status (Allow Search) ·
+Creation options (Notes & Attachments related list, create tab).
+
+Each setting must have a real effect, e.g. In Development hides the tab from non-admins, Allow Search controls global search, Track Field History writes `record_history`.
+
+## 8. Standard objects (seed data)
+
+Account (取引先), Contact (取引先責任者; lookup to Account), Lead (リード), Opportunity (商談; lookup to Account, Stage picklist 見込み→評価→提案→交渉→成約/失注, Amount, Probability, Close Date).
+Profiles: System Administrator, Standard User, Read Only.
+
+## 9. Local development
+
+```powershell
+docker compose up -d        # start PostgreSQL + Redis
+npm install                 # install all workspace packages
+npm run db:migrate          # run migrations
+npm run db:seed             # demo tenant, users, standard objects, sample data
+npm run dev                 # api on http://localhost:4000, web on http://localhost:3000
+npm test                    # unit tests
+```
+Demo login after seeding: `admin@example.co.jp` / `demo1234` (local only).
+
+## 10. Working rules for Claude Code
+
+- Work in small steps; one feature per branch and pull request. Run lint, type-check and tests before saying a task is done.
+- Every metadata or record feature needs tests (unit for logic, at least one e2e for the main flow).
+- Never commit secrets. Keep `.env.example` updated when adding a variable.
+- Migrations are forward-only; never edit a migration that has been merged.
+- Use parameterized queries only; never build SQL from user input strings.
+- All UI text goes through i18n (`ja.json` and `en.json` together); no hard-coded strings.
+- Dates are stored in UTC and shown in `Asia/Tokyo` by default; currency defaults to JPY.
+- Ask before adding a new dependency or changing the stack.
+
+## 11. UI reference (prototype)
+
+Design canvas with the clickable prototype ("A · Clickable prototype (JA/EN)"): https://claude.ai/artifact/6QqdnAnSrCcWT13M7rEj8S
+Style: "Enterprise Classic" (Salesforce Lightning-like), primary color `#0B5CAB`, fonts Inter + Noto Sans JP.
+Screens: Login · Home dashboard · List (table + Kanban for Opportunity) · Record detail (highlights, stage path, related lists, field history, notes, activity) · Create/Edit modal · Reports (group-by summary) · Setup: Object Manager (Details / Fields & Relationships / Page Layout), New Custom Object, New Custom Field wizard, Field detail, Users, Roles & Permissions · Header: global search, JA/EN switch, "view as profile".
+
+## 12. Build order (milestones)
+
+1. Monorepo setup, Docker, lint/test tooling, CI on GitHub Actions.
+2. Auth, tenants, users, profiles, RLS.
+3. Metadata engine: objects + the 24 field types + validation + layouts + FLS.
+4. Records API + dynamic UI (list, detail, form) for standard and custom objects.
+5. Relationships (lookup, master-detail, cascade/restrict), roll-ups, formula engine, auto numbers, history.
+6. Reports, global search, activities, notes, Kanban.
+7. Japanese/English polish, e2e tests, demo deploy (Render + Neon + Vercel).
+8. Production on AWS Tokyo (ap-northeast-1) — later, after approval.

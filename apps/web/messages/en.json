@@ -1,0 +1,11 @@
+{
+  "Metadata": {
+    "title": "NovaCRM",
+    "description": "Metadata-driven, multi-tenant CRM"
+  },
+  "Home": {
+    "heading": "Welcome to NovaCRM",
+    "lead": "The development environment is ready.",
+    "switchLanguage": "日本語"
+  }
+}

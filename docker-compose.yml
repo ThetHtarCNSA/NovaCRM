@@ -1,0 +1,41 @@
+# Local development services: PostgreSQL + Redis.
+# Start:  docker compose up -d
+# Stop:   docker compose down        (data is kept in volumes)
+# Reset:  docker compose down -v     (deletes all local data)
+name: novacrm
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: novacrm
+      POSTGRES_PASSWORD: novacrm
+      POSTGRES_DB: novacrm
+      TZ: UTC
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U novacrm -d novacrm']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:8
+    restart: unless-stopped
+    ports:
+      - '6379:6379'
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres-data:
+  redis-data:

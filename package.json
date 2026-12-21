@@ -1,0 +1,55 @@
+{
+  "name": "novacrm",
+  "version": "0.1.0",
+  "private": true,
+  "description": "NovaCRM - metadata-driven, multi-tenant CRM",
+  "engines": {
+    "node": ">=26"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run build -w @novacrm/shared && concurrently -k -n shared,api,web -c gray,blue,green \"npm run dev -w @novacrm/shared\" \"npm run dev -w @novacrm/api\" \"npm run dev -w @novacrm/web\"",
+    "build": "npm run build -w @novacrm/shared && npm run build -w @novacrm/api && npm run build -w @novacrm/web",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "typecheck": "npm run build -w @novacrm/shared && npm run typecheck --workspaces --if-present",
+    "test": "npm run build -w @novacrm/shared && npm run test --workspaces --if-present",
+    "test:e2e": "npm run test:e2e -w @novacrm/web",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:migrate": "npm run db:migrate -w @novacrm/api",
+    "db:seed": "npm run db:seed -w @novacrm/api",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.12",
+    "concurrently": "^10.1.0",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "globals": "^17.15.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.7.1",
+    "prettier": "^3.10.3",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^5.1.2"
+  },
+  "allowScripts": {
+    "@swc/core@1.16.32": true,
+    "esbuild@0.28.2": true,
+    "@parcel/watcher": false
+  },
+  "lint-staged": {
+    "*.{ts,tsx,js,mjs,cjs}": [
+      "eslint --fix",
+      "prettier --write"
+    ],
+    "*.{json,md,css,yml,yaml}": [
+      "prettier --write"
+    ]
+  }
+}

@@ -1,0 +1,34 @@
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { z } from 'zod';
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  API_PORT: z.coerce.number().int().positive().default(4000),
+  WEB_ORIGIN: z.string().default('http://localhost:3000'),
+  DATABASE_URL: z.string().url(),
+  REDIS_URL: z.string().url(),
+});
+
+export type Env = z.infer<typeof envSchema>;
+
+let cached: Env | undefined;
+
+/** Loads the repository root `.env` (if present) and validates environment variables. */
+export function getEnv(): Env {
+  if (cached) return cached;
+
+  // apps/api/{src|dist}/config -> repository root
+  const rootEnvFile = resolve(__dirname, '../../../../.env');
+  if (existsSync(rootEnvFile)) {
+    process.loadEnvFile(rootEnvFile);
+  }
+
+  const parsed = envSchema.safeParse(process.env);
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((i) => `  - ${i.path.join('.')}: ${i.message}`);
+    throw new Error(`Invalid environment variables:\n${issues.join('\n')}`);
+  }
+  cached = parsed.data;
+  return cached;
+}

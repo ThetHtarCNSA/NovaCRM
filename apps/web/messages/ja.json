@@ -1,0 +1,11 @@
+{
+  "Metadata": {
+    "title": "NovaCRM",
+    "description": "メタデータ駆動型のマルチテナントCRM"
+  },
+  "Home": {
+    "heading": "NovaCRM へようこそ",
+    "lead": "開発環境のセットアップが完了しました。",
+    "switchLanguage": "English"
+  }
+}
