@@ -61,7 +61,9 @@ docker-compose.yml  postgres + redis for local development
 
 ### 5.2 Metadata tables
 - `object_definitions` — api_name (custom ends in `__c`), label_ja, label_en, plural_ja, plural_en, description, is_custom, record_name_label_ja/en, record_name_type (`text` | `auto_number`), auto_number_format, auto_number_next, allow_reports, allow_activities, track_field_history, allow_chatter, allow_sharing, allow_bulk_api, allow_streaming_api, deployment_status (`in_development` | `deployed`), allow_search, notes_and_attachments, has_tab, help_type, help_url, color.
-- `field_definitions` — object_id, api_name (custom ends in `__c`), label_ja, label_en, type, is_custom, required, unique, case_sensitive, external_id, default_value, length, decimal_places, visible_lines, description, help_text, track_history, sort_order, in_layout, and a `config jsonb` for type-specific settings (see §6).
+- `field_definitions` — object_id, api_name (custom ends in `__c`), label_ja, label_en, type, is_custom, required, unique, case_sensitive, external_id, default_value, length, decimal_places, visible_lines, description, help_text, track_history, sort_order, in_layout, is_name_field, and a `config jsonb` for type-specific settings (see §6).
+  Every object has exactly one record-name field (`is_name_field`, api_name `Name`, maps to `records.name`); the database refuses to delete it, unflag it or remove it from a page layout (deleting the whole object still cascades).
+  `is_custom` is checked with `right(api_name, 3) = '__c'` — never `LIKE '%__c'` (`_` is a wildcard).
 - `picklist_values`, `page_layouts` (+ `page_layout_items`), `profiles`, `object_permissions` (read/create/edit/delete), `field_permissions` (visible/read_only), `users`, `roles`.
 
 ### 5.3 Record storage
@@ -74,6 +76,7 @@ docker-compose.yml  postgres + redis for local development
 ### 5.4 Rules
 - All writes go through `RecordsService`, which: checks object permission → checks field-level security → validates by field type → assigns auto numbers → saves → writes history → recalculates roll-ups on the parent.
 - Field-level security and object permissions are enforced **in the API**, not only in the UI.
+- Picklist and multi-select picklist values are stored in `records.data` by their **`picklist_values.api_name`**, never by their label. Labels (ja/en) are display-only and may be renamed at any time without touching records.
 - Schema changes to metadata must never require a code deploy.
 
 ## 6. Field types (all 24 — match Salesforce)
@@ -183,6 +186,10 @@ Screens: Login · Home dashboard · List (table + Kanban for Opportunity) · Rec
      read/create/edit · Read Only: read · other profiles: none). Check access with
      `PermissionService`, and add field-level security (`field_permissions`) there.
 4. Records API + dynamic UI (list, detail, form) for standard and custom objects.
+   - Note (from M3-A): decide here how **Owner, CreatedBy and LastModifiedBy** appear as
+     **system fields** (backed by `records.owner_id`, `created_by`, `updated_by` and their
+     timestamps; shown in layouts, list views, reports and FLS like other fields, but not
+     editable by admins). They are intentionally not in `field_definitions` yet.
 5. Relationships (lookup, master-detail, cascade/restrict), roll-ups, formula engine, auto numbers, history.
 6. Reports, global search, activities, notes, Kanban.
 7. Japanese/English polish, e2e tests, demo deploy (Render + Neon + Vercel).
