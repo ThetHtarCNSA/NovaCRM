@@ -6,26 +6,15 @@
 import { sql } from 'kysely';
 import { hashPassword } from '../common/password';
 import { getEnv } from '../config/env';
+import {
+  provisionTenant,
+  STANDARD_OBJECTS,
+  STANDARD_PROFILES,
+} from '../modules/tenants/provision-tenant';
 import { createDatabase } from './database';
 import { withTenant } from './tenant-context';
 
 const DEMO_PASSWORD = 'demo1234';
-
-const PROFILES = [
-  {
-    api_name: 'system_administrator',
-    label_ja: 'システム管理者',
-    label_en: 'System Administrator',
-    is_admin: true,
-  },
-  {
-    api_name: 'standard_user',
-    label_ja: '標準ユーザー',
-    label_en: 'Standard User',
-    is_admin: false,
-  },
-  { api_name: 'read_only', label_ja: '参照のみ', label_en: 'Read Only', is_admin: false },
-] as const;
 
 /** Parent first: each role reports to the previous one. */
 const ROLES = [
@@ -49,6 +38,13 @@ const USERS = [
     profile: 'standard_user',
     role: 'sales_rep',
   },
+  {
+    email: 'readonly@example.co.jp',
+    last_name: '参照',
+    first_name: '次郎',
+    profile: 'read_only',
+    role: 'sales_rep',
+  },
 ] as const;
 
 async function main(): Promise<void> {
@@ -68,22 +64,8 @@ async function main(): Promise<void> {
     const passwordHash = await hashPassword(DEMO_PASSWORD);
 
     await withTenant(db, tenant.id, async (trx) => {
-      const profileIds = new Map<string, string>();
-      for (const p of PROFILES) {
-        const row = await trx
-          .insertInto('profiles')
-          .values({ tenant_id: tenant.id, is_system: true, ...p })
-          .onConflict((oc) =>
-            oc.columns(['tenant_id', 'api_name']).doUpdateSet({
-              label_ja: p.label_ja,
-              label_en: p.label_en,
-              is_admin: p.is_admin,
-            }),
-          )
-          .returning('id')
-          .executeTakeFirstOrThrow();
-        profileIds.set(p.api_name, row.id);
-      }
+      // Standard profiles, standard objects and default object permissions.
+      const { profileIds } = await provisionTenant(trx, tenant.id);
 
       const roleIds = new Map<string, string>();
       let parentId: string | null = null;
@@ -132,7 +114,8 @@ async function main(): Promise<void> {
     });
 
     console.log(`Seeded tenant "Demo株式会社" (${tenant.id})`);
-    console.log(`  profiles: ${PROFILES.map((p) => p.label_en).join(', ')}`);
+    console.log(`  profiles: ${STANDARD_PROFILES.map((p) => p.label_en).join(', ')}`);
+    console.log(`  objects:  ${STANDARD_OBJECTS.map((o) => o.label_en).join(', ')}`);
     console.log(`  roles:    ${ROLES.map((r) => r.label_en).join(' > ')}`);
     console.log(`  users:    ${USERS.map((u) => u.email).join(', ')} / ${DEMO_PASSWORD}`);
   } catch (error) {

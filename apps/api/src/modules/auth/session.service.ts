@@ -30,6 +30,8 @@ interface SessionRow {
   session_id: string;
   tenant_id: string;
   user_id: string;
+  profile_id: string;
+  profile_is_admin: boolean;
   expires_at: Date;
   last_seen_at: Date | null;
 }
@@ -77,7 +79,13 @@ export class SessionService {
           .execute(),
       );
     }
-    return { sessionId: row.session_id, tenantId: row.tenant_id, userId: row.user_id };
+    return {
+      sessionId: row.session_id,
+      tenantId: row.tenant_id,
+      userId: row.user_id,
+      profileId: row.profile_id,
+      isAdmin: row.profile_is_admin,
+    };
   }
 
   /**

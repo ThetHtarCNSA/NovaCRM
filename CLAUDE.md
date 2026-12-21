@@ -174,6 +174,14 @@ Screens: Login · Home dashboard · List (table + Kanban for Opportunity) · Rec
 1. Monorepo setup, Docker, lint/test tooling, CI on GitHub Actions.
 2. Auth, tenants, users, profiles, RLS.
 3. Metadata engine: objects + the 24 field types + validation + layouts + FLS.
+   - Note (from M2-D): `object_definitions` already exists with its core columns, and
+     `provisionTenant()` (`apps/api/src/modules/tenants/provision-tenant.ts`) creates the
+     standard profiles, standard objects and default object permissions. Add the remaining
+     object columns with a **new** migration. Whenever a custom object is created, insert a
+     default `object_permissions` row for **every profile** of the tenant in the same
+     transaction — call `grantDefaultObjectPermissions()` (admin: all · Standard User:
+     read/create/edit · Read Only: read · other profiles: none). Check access with
+     `PermissionService`, and add field-level security (`field_permissions`) there.
 4. Records API + dynamic UI (list, detail, form) for standard and custom objects.
 5. Relationships (lookup, master-detail, cascade/restrict), roll-ups, formula engine, auto numbers, history.
 6. Reports, global search, activities, notes, Kanban.
