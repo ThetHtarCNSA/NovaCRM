@@ -59,6 +59,16 @@ export interface UsersTable extends TenantScoped {
   time_zone: Generated<string>;
 }
 
+export interface ObjectDefinitionsTable extends TenantScoped {
+  api_name: string;
+  label_ja: string;
+  label_en: string;
+  plural_ja: string;
+  plural_en: string;
+  description: string | null;
+  is_custom: Generated<boolean>;
+}
+
 export interface ObjectPermissionsTable extends TenantScoped {
   profile_id: string;
   object_id: string;
@@ -90,6 +100,7 @@ export interface Database {
   profiles: ProfilesTable;
   roles: RolesTable;
   users: UsersTable;
+  object_definitions: ObjectDefinitionsTable;
   object_permissions: ObjectPermissionsTable;
   field_permissions: FieldPermissionsTable;
   sessions: SessionsTable;

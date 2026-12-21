@@ -5,6 +5,9 @@
 
 export const LOGIN_PATH = '/login';
 export const HOME_PATH = '/home';
+export const SETUP_PATH = '/setup';
+export const SETUP_USERS_PATH = '/setup/users';
+export const SETUP_PERMISSIONS_PATH = '/setup/permissions';
 
 /** Session cookie names set by the API (dev/test and production). */
 export const SESSION_COOKIE_NAMES = ['novacrm_sid', '__Host-novacrm_sid'] as const;

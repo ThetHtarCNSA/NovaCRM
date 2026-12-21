@@ -5,6 +5,10 @@ export interface AuthContext {
   sessionId: string;
   tenantId: string;
   userId: string;
+  /** The user's profile (object/field permissions come from it). */
+  profileId: string;
+  /** true when the profile is an admin profile (Setup access, full object access). */
+  isAdmin: boolean;
 }
 
 /**

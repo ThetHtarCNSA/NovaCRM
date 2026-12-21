@@ -14,6 +14,12 @@ const ja = {
     'アカウントがロックされています。{minutes}分後に再試行するか、管理者に連絡してください。',
   AUTH_ACCOUNT_LOCKED_BY_ADMIN: 'アカウントがロックされています。管理者に連絡してください。',
   AUTH_UNAUTHENTICATED: 'ログインが必要です。',
+  AUTH_FORBIDDEN: 'この操作を行う権限がありません。',
+  PERMISSION_DENIED: 'このオブジェクトに対する権限がありません。',
+  USER_EMAIL_TAKEN: 'このメールアドレスは既に使用されています。',
+  USER_CANNOT_CHANGE_SELF: '自分自身の有効状態やプロファイルは変更できません。',
+  USER_LAST_ADMIN: '有効なシステム管理者が1人もいなくなるため、変更できません。',
+  PROFILE_NOT_EDITABLE: '管理者プロファイルは常にすべての権限を持つため、変更できません。',
   VALIDATION_FAILED: '入力内容に誤りがあります。',
   UNSUPPORTED_MEDIA_TYPE: 'Content-Type は application/json である必要があります。',
   NOT_FOUND: '指定されたリソースが見つかりません。',
@@ -25,6 +31,8 @@ const ja = {
   FIELD_INVALID_TYPE: '値の形式が正しくありません。',
   FIELD_UNKNOWN: '不明な項目です。',
   FIELD_INVALID: '値が正しくありません。',
+  FIELD_INVALID_REFERENCE: '選択した値が存在しません。',
+  FIELD_DUPLICATE: '同じ値が重複しています。',
 } as const;
 
 export type MessageKey = keyof typeof ja;
@@ -35,6 +43,12 @@ const en: Record<MessageKey, string> = {
     'Your account is locked. Try again in {minutes} minutes or contact your administrator.',
   AUTH_ACCOUNT_LOCKED_BY_ADMIN: 'Your account is locked. Please contact your administrator.',
   AUTH_UNAUTHENTICATED: 'Authentication required.',
+  AUTH_FORBIDDEN: 'You do not have permission to do this.',
+  PERMISSION_DENIED: 'You do not have access to this object.',
+  USER_EMAIL_TAKEN: 'This email address is already in use.',
+  USER_CANNOT_CHANGE_SELF: 'You cannot change your own active status or profile.',
+  USER_LAST_ADMIN: 'This change would leave no active system administrator.',
+  PROFILE_NOT_EDITABLE: 'Admin profiles always have full access and cannot be changed.',
   VALIDATION_FAILED: 'Some fields are invalid.',
   UNSUPPORTED_MEDIA_TYPE: 'Content-Type must be application/json.',
   NOT_FOUND: 'The requested resource was not found.',
@@ -45,6 +59,8 @@ const en: Record<MessageKey, string> = {
   FIELD_INVALID_TYPE: 'Invalid value type.',
   FIELD_UNKNOWN: 'Unknown field.',
   FIELD_INVALID: 'Invalid value.',
+  FIELD_INVALID_REFERENCE: 'The selected value does not exist.',
+  FIELD_DUPLICATE: 'This value appears more than once.',
 };
 
 const catalogs: Record<Locale, Record<MessageKey, string>> = { ja, en };

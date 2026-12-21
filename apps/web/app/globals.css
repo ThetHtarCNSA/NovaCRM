@@ -3,6 +3,12 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* shadcn/ui (radix-nova) state variants, mapped to Radix's data-state attribute. */
+@custom-variant data-open (&:where([data-state='open']));
+@custom-variant data-closed (&:where([data-state='closed']));
+@custom-variant data-checked (&:where([data-state='checked']));
+@custom-variant data-unchecked (&:where([data-state='unchecked']));
+
 /*
  * "Enterprise Classic" theme (Salesforce Lightning-like).
  * Tokens follow shadcn/ui naming so generated components pick them up.

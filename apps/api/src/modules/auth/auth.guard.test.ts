@@ -44,7 +44,7 @@ describe('AuthGuard', () => {
   });
 
   it('attaches the session to request.auth', async () => {
-    const auth = { sessionId: 's', tenantId: 't', userId: 'u' };
+    const auth = { sessionId: 's', tenantId: 't', userId: 'u', profileId: 'p', isAdmin: false };
     const { guard } = guardWith(auth);
     const request: Partial<HttpRequest> = { headers: {} };
     await expect(guard.canActivate(contextFor('closed', request))).resolves.toBe(true);
