@@ -14,6 +14,25 @@ jobs:
     name: Lint, type-check, test, build
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: novacrm
+          POSTGRES_PASSWORD: novacrm
+          POSTGRES_DB: novacrm
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U novacrm -d novacrm"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # CI-only throwaway credentials (same as local docker-compose).
+      DATABASE_URL: postgres://novacrm:novacrm@localhost:5432/novacrm
+      DATABASE_APP_URL: postgres://novacrm_app:novacrm_app@localhost:5432/novacrm
+      REDIS_URL: redis://localhost:6379
     steps:
       - uses: actions/checkout@v4
 
@@ -36,6 +55,12 @@ jobs:
 
       - name: Unit tests
         run: npm test
+
+      - name: Database migrations
+        run: npm run db:migrate
+
+      - name: Database tests (RLS)
+        run: npm run test:db
 
       - name: Build
         run: npm run build
