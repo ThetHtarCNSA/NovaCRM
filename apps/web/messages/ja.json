@@ -3,9 +3,37 @@
     "title": "NovaCRM",
     "description": "メタデータ駆動型のマルチテナントCRM"
   },
+  "Login": {
+    "pageTitle": "ログイン",
+    "heading": "おかえりなさい",
+    "subheading": "NovaCRM にサインインしてください",
+    "email": "メールアドレス",
+    "password": "パスワード",
+    "rememberMe": "ログイン状態を保持する",
+    "submit": "ログイン",
+    "submitting": "ログイン中…"
+  },
+  "LoginErrors": {
+    "invalidCredentials": "メールアドレスまたはパスワードが正しくありません。",
+    "accountLocked": "ログインの失敗が続いたため、アカウントが一時的にロックされています。しばらくしてから再度お試しください。",
+    "accountLockedByAdmin": "このアカウントはロックされています。システム管理者にお問い合わせください。",
+    "invalidInput": "メールアドレスとパスワードを正しく入力してください。",
+    "network": "サーバーに接続できませんでした。しばらくしてから再度お試しください。",
+    "unknown": "ログインできませんでした。しばらくしてから再度お試しください。"
+  },
+  "LocaleSwitch": {
+    "label": "表示言語",
+    "ja": "日本語",
+    "en": "EN"
+  },
+  "Header": {
+    "homeLink": "NovaCRM ホーム",
+    "signedInAs": "ログイン中のユーザー: {name}",
+    "logout": "ログアウト"
+  },
   "Home": {
-    "heading": "NovaCRM へようこそ",
-    "lead": "開発環境のセットアップが完了しました。",
-    "switchLanguage": "English"
+    "pageTitle": "ホーム",
+    "greeting": "こんにちは、{name} さん",
+    "lead": "NovaCRM へようこそ。"
   }
 }
