@@ -12,7 +12,7 @@ concurrency:
 jobs:
   check:
     name: Lint, type-check, test, build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
       postgres:
@@ -74,8 +74,32 @@ jobs:
       - name: Build
         run: npm run build
 
+      # The runner's Microsoft apt source can break (403 / "no longer signed"),
+      # which fails the apt-get update that `--with-deps` runs. We need no
+      # package from it, so drop it if present.
+      - name: Remove broken Microsoft apt source
+        run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources || true
+
+      - name: Get Playwright version
+        id: playwright-version
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}-chromium
+
       - name: Install Playwright browser
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium
+        working-directory: apps/web
+
+      # The cache holds only the browser; its system libraries still need apt.
+      - name: Install Playwright system dependencies
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
         working-directory: apps/web
 
       - name: Seed demo data (for E2E login)
