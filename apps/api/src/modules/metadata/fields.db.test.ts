@@ -648,7 +648,7 @@ describe('formula', () => {
     expect(f.config).toMatchObject({ return_type: 'currency', formula: 'price__c * QTY__C' });
   });
 
-  it('Check Syntax error → 400 with the position', async () => {
+  it('Check Syntax error → 400 with the position and the engine message', async () => {
     const obj = await createObject();
     const res = await postField(obj.apiName, {
       apiName: 'Bad',
@@ -659,16 +659,66 @@ describe('formula', () => {
     });
     expect(res.status).toBe(400);
     expect(fieldErrors(res.body)).toEqual([
-      expect.objectContaining({
+      {
         path: 'settings.formula',
         code: 'FIELD_FORMULA_SYNTAX',
-        message: expect.objectContaining({
-          en: 'Syntax error in the formula near character 3.',
-        }) as unknown,
-      }),
+        message: {
+          ja: '3文字目: 「(」に対応する「)」がありません。',
+          en: 'Character 3: "(" is not closed (missing ")").',
+        },
+      },
     ]);
     expect(res.body).toMatchObject({
-      details: { formulaError: { position: 2, message: '( is not closed' } },
+      details: { formulaError: { code: 'FORMULA_UNCLOSED_PAREN', position: 2, length: 1 } },
+    });
+  });
+
+  it('full-width characters → 400 FIELD_FORMULA_SYNTAX (FORMULA_FULLWIDTH_CHARACTER)', async () => {
+    const obj = await createObject();
+    const res = await postField(obj.apiName, {
+      apiName: 'Wide',
+      type: 'formula',
+      labelJa: 'x',
+      labelEn: 'x',
+      settings: { return_type: 'text', formula: 'Name ＆ "様"' },
+    });
+    expect(errorCodes(res.body)).toEqual(['settings.formula:FIELD_FORMULA_SYNTAX']);
+    expect(res.body).toMatchObject({
+      details: {
+        formulaError: {
+          code: 'FORMULA_FULLWIDTH_CHARACTER',
+          position: 5,
+          message: { ja: '6文字目: 半角で入力してください（＆ → &）' },
+        },
+      },
+    });
+  });
+
+  it('type errors and return type mismatch → 400 FIELD_FORMULA_TYPE', async () => {
+    const obj = await createObject();
+    await addField(obj.apiName, number('Qty'));
+    const operand = await postField(obj.apiName, {
+      apiName: 'T1',
+      type: 'formula',
+      labelJa: 'x',
+      labelEn: 'x',
+      settings: { return_type: 'number', formula: 'Name + Qty__c' },
+    });
+    expect(errorCodes(operand.body)).toEqual(['settings.formula:FIELD_FORMULA_TYPE']);
+    expect(operand.body).toMatchObject({
+      details: { formulaError: { code: 'FORMULA_OPERAND_TYPE', position: 5 } },
+    });
+
+    const mismatch = await postField(obj.apiName, {
+      apiName: 'T2',
+      type: 'formula',
+      labelJa: 'x',
+      labelEn: 'x',
+      settings: { return_type: 'text', formula: 'Qty__c * 2' },
+    });
+    expect(errorCodes(mismatch.body)).toEqual(['settings.formula:FIELD_FORMULA_TYPE']);
+    expect(fieldErrors(mismatch.body)[0]).toMatchObject({
+      message: { en: 'The formula returns Number, but the return type is Text.' },
     });
   });
 
@@ -683,7 +733,7 @@ describe('formula', () => {
     });
     expect(errorCodes(res.body)).toEqual(['settings.formula:FIELD_FORMULA_UNKNOWN_FIELD']);
     expect(fieldErrors(res.body)[0]).toMatchObject({
-      message: { en: 'The formula uses a field that does not exist: Missing__c.' },
+      message: { en: 'Character 1: Unknown field Missing__c.' },
     });
   });
 

@@ -69,6 +69,7 @@ const ja = {
   FIELD_FORMULA_SYNTAX: '数式の{position}文字目付近に構文エラーがあります。',
   FIELD_FORMULA_UNKNOWN_FIELD: '数式で使われている項目「{name}」が存在しません。',
   FIELD_FORMULA_CIRCULAR: '数式が循環参照しています。',
+  FIELD_FORMULA_TYPE: '数式の{position}文字目付近でデータ型が正しくありません。',
 } as const;
 
 export type MessageKey = keyof typeof ja;
@@ -131,6 +132,7 @@ const en: Record<MessageKey, string> = {
   FIELD_FORMULA_SYNTAX: 'Syntax error in the formula near character {position}.',
   FIELD_FORMULA_UNKNOWN_FIELD: 'The formula uses a field that does not exist: {name}.',
   FIELD_FORMULA_CIRCULAR: 'The formula refers to itself (circular reference).',
+  FIELD_FORMULA_TYPE: 'Wrong data type in the formula near character {position}.',
 };
 
 const catalogs: Record<Locale, Record<MessageKey, string>> = { ja, en };

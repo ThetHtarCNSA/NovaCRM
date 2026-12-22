@@ -208,10 +208,13 @@ Screens: Login · Home dashboard · List (table + Kanban for Opportunity) · Rec
    - TODO (from M3-C): create the **partial unique expression index on `records.data`** for fields
      marked Unique / External ID (§5.3) when the `records` table is added, and keep it in step with
      field create / PATCH / DELETE.
-   - Note (from M3-C): formula "Check Syntax" is a stub (`packages/shared/src/formula/check-syntax.ts`);
-     Milestone 3-D replaces it with the real engine behind the same `checkFormulaSyntax()` /
-     `extractFieldReferences()` functions (the field API uses them for validation, cycle checks and
-     the "field in use" check on delete).
+   - Note (from M3-D): the formula engine is in `packages/shared/src/formula/`
+     (`checkFormula()` = full check, `evaluateFormula()` / `evaluateCheckedFormula()` = value for a
+     record). Use the evaluator for formula fields of records; build `FormulaFieldMeta` with
+     `toFormulaFieldMeta()` (`apps/api/src/modules/metadata/formula-metadata.ts`). Percent fields are
+     stored as shown (10 = 10%) and read as 0.1 inside formulas (Salesforce).
+   - TODO (from M3-D): changing a formula field's **return type** (PATCH) does not re-check the
+     other formulas that use it; re-check them (and refuse the change if one breaks).
    - Note (from M3-B): every API error has one shape,
      `{ code, message: { ja, en }, details }` (`ApiErrorBody` in `packages/shared`); invalid
      inputs are in `details.fields`. Keep it for the records API.
