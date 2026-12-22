@@ -7,11 +7,19 @@ import { TenantContextInterceptor } from './database/tenant-context.interceptor'
 import { HealthModule } from './health/health.module';
 import { AuthGuard } from './modules/auth/auth.guard';
 import { AuthModule } from './modules/auth/auth.module';
+import { MetadataModule } from './modules/metadata/metadata.module';
 import { PermissionsModule } from './modules/permissions/permissions.module';
 import { UsersModule } from './modules/users/users.module';
 
 @Module({
-  imports: [DatabaseModule, HealthModule, AuthModule, PermissionsModule, UsersModule],
+  imports: [
+    DatabaseModule,
+    HealthModule,
+    AuthModule,
+    PermissionsModule,
+    UsersModule,
+    MetadataModule,
+  ],
   providers: [
     // Order matters: the guard authenticates first, then the interceptor
     // opens the request's tenant transaction from request.auth.

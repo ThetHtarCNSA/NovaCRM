@@ -23,6 +23,14 @@ const ja = {
   VALIDATION_FAILED: '入力内容に誤りがあります。',
   UNSUPPORTED_MEDIA_TYPE: 'Content-Type は application/json である必要があります。',
   NOT_FOUND: '指定されたリソースが見つかりません。',
+  REQUEST_FAILED: 'リクエストを処理できませんでした。',
+  // Metadata (Object Manager)
+  OBJECT_API_NAME_TAKEN: 'この API 参照名のオブジェクトは既に存在します。',
+  OBJECT_STANDARD_PROTECTED: '標準オブジェクトは削除できません。',
+  OBJECT_STANDARD_SETTING_NOT_EDITABLE:
+    '標準オブジェクトで変更できるのは表示ラベル、説明、ヘルプ設定のみです。',
+  OBJECT_IN_USE:
+    '他のオブジェクトの参照関係または主従関係の項目がこのオブジェクトを参照しているため、削除できません。',
   INTERNAL_ERROR: 'サーバーエラーが発生しました。しばらくしてから再試行してください。',
   // Field-level validation errors
   FIELD_REQUIRED: '必須項目です。',
@@ -33,6 +41,13 @@ const ja = {
   FIELD_INVALID: '値が正しくありません。',
   FIELD_INVALID_REFERENCE: '選択した値が存在しません。',
   FIELD_DUPLICATE: '同じ値が重複しています。',
+  FIELD_NOT_EDITABLE: 'この項目は変更できません。',
+  FIELD_API_NAME_INVALID:
+    'API 参照名は英字で始め、英数字と単一のアンダースコアのみ使用できます（末尾のアンダースコア不可、最大40文字、「__c」は自動で付きます）。',
+  FIELD_INVALID_URL: 'https:// で始まる URL を入力してください。',
+  FIELD_INVALID_COLOR: '色は #RRGGBB 形式で入力してください。',
+  FIELD_INVALID_AUTO_NUMBER_FORMAT:
+    '表示形式には {0000} のような連番を1つ含めてください（使用可能: {YYYY} {YY} {MM} {DD}）。',
 } as const;
 
 export type MessageKey = keyof typeof ja;
@@ -52,6 +67,13 @@ const en: Record<MessageKey, string> = {
   VALIDATION_FAILED: 'Some fields are invalid.',
   UNSUPPORTED_MEDIA_TYPE: 'Content-Type must be application/json.',
   NOT_FOUND: 'The requested resource was not found.',
+  REQUEST_FAILED: 'The request could not be processed.',
+  OBJECT_API_NAME_TAKEN: 'An object with this API name already exists.',
+  OBJECT_STANDARD_PROTECTED: 'Standard objects cannot be deleted.',
+  OBJECT_STANDARD_SETTING_NOT_EDITABLE:
+    'On a standard object, only the labels, description and help settings can be changed.',
+  OBJECT_IN_USE:
+    'This object cannot be deleted because lookup or master-detail fields on other objects refer to it.',
   INTERNAL_ERROR: 'A server error occurred. Please try again later.',
   FIELD_REQUIRED: 'This field is required.',
   FIELD_INVALID_EMAIL: 'Enter a valid email address.',
@@ -61,11 +83,27 @@ const en: Record<MessageKey, string> = {
   FIELD_INVALID: 'Invalid value.',
   FIELD_INVALID_REFERENCE: 'The selected value does not exist.',
   FIELD_DUPLICATE: 'This value appears more than once.',
+  FIELD_NOT_EDITABLE: 'This field cannot be changed.',
+  FIELD_API_NAME_INVALID:
+    'The API name must start with a letter and use only letters, numbers and single underscores (no trailing underscore, at most 40 characters; "__c" is added automatically).',
+  FIELD_INVALID_URL: 'Enter a URL that starts with https://.',
+  FIELD_INVALID_COLOR: 'Enter the color as #RRGGBB.',
+  FIELD_INVALID_AUTO_NUMBER_FORMAT:
+    'The display format must contain one number placeholder such as {0000} (allowed: {YYYY} {YY} {MM} {DD}).',
 };
 
 const catalogs: Record<Locale, Record<MessageKey, string>> = { ja, en };
 
 export type MessageParams = Record<string, string | number>;
+
+export function isMessageKey(value: unknown): value is MessageKey {
+  return typeof value === 'string' && Object.hasOwn(ja, value);
+}
+
+/** The message in both product languages (error responses carry both). */
+export function translateAll(key: MessageKey, params: MessageParams = {}): Record<Locale, string> {
+  return { ja: translate('ja', key, params), en: translate('en', key, params) };
+}
 
 export function translate(locale: Locale, key: MessageKey, params: MessageParams = {}): string {
   return catalogs[locale][key].replace(/\{(\w+)\}/g, (match, name: string) =>

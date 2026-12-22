@@ -226,14 +226,18 @@ describe('POST /auth/login', () => {
     const ja = await login(A.email, 'wrong-password');
     expect(ja.status).toBe(401);
     expect(ja.body).toEqual({
-      statusCode: 401,
       code: 'AUTH_INVALID_CREDENTIALS',
-      message: 'メールアドレスまたはパスワードが正しくありません。',
+      message: {
+        ja: 'メールアドレスまたはパスワードが正しくありません。',
+        en: 'Invalid email or password.',
+      },
+      details: null,
     });
     expect(ja.setCookie).toEqual([]);
 
+    // Both languages are always in the body, whatever Accept-Language says.
     const en = await login(A.email, 'wrong-password', { lang: 'en-US,en;q=0.9' });
-    expect(en.body?.message).toBe('Invalid email or password.');
+    expect(en.body).toEqual(ja.body);
     expect((await userRow(A.userId)).failed_login_count).toBe(2);
   });
 
@@ -257,9 +261,12 @@ describe('POST /auth/login', () => {
     const fifth = await login(A.email, 'wrong-password');
     expect(fifth.status).toBe(423);
     expect(fifth.body).toEqual({
-      statusCode: 423,
       code: 'AUTH_ACCOUNT_LOCKED',
-      message: 'アカウントがロックされています。15分後に再試行するか、管理者に連絡してください。',
+      message: {
+        ja: 'アカウントがロックされています。15分後に再試行するか、管理者に連絡してください。',
+        en: 'Your account is locked. Try again in 15 minutes or contact your administrator.',
+      },
+      details: null,
     });
 
     const locked = await userRow(A.userId);
@@ -271,9 +278,7 @@ describe('POST /auth/login', () => {
     // Even the correct password is refused while locked.
     const correct = await login(A.email, PASSWORD, { lang: 'en' });
     expect(correct.status).toBe(423);
-    expect(correct.body?.message).toBe(
-      'Your account is locked. Try again in 15 minutes or contact your administrator.',
-    );
+    expect(correct.body?.code).toBe('AUTH_ACCOUNT_LOCKED');
     expect(correct.setCookie).toEqual([]);
 
     // When the lock has expired, the correct password works again.
@@ -304,13 +309,16 @@ describe('POST /auth/login', () => {
     const ja = await login(A.email, PASSWORD);
     expect(ja.status).toBe(423);
     expect(ja.body).toEqual({
-      statusCode: 423,
       code: 'AUTH_ACCOUNT_LOCKED_BY_ADMIN',
-      message: 'アカウントがロックされています。管理者に連絡してください。',
+      message: {
+        ja: 'アカウントがロックされています。管理者に連絡してください。',
+        en: 'Your account is locked. Please contact your administrator.',
+      },
+      details: null,
     });
     const en = await login(A.email, 'wrong-password', { lang: 'en' });
     expect(en.status).toBe(423);
-    expect(en.body?.message).toBe('Your account is locked. Please contact your administrator.');
+    expect(en.body?.code).toBe('AUTH_ACCOUNT_LOCKED_BY_ADMIN');
     // Failures are not counted against an admin-locked account.
     expect((await userRow(A.userId)).failed_login_count).toBe(0);
 
@@ -342,17 +350,26 @@ describe('POST /auth/login', () => {
     const res = await call('/auth/login', { method: 'POST', body: { email: 'bad' }, lang: 'en' });
     expect(res.status).toBe(400);
     expect(res.body).toEqual({
-      statusCode: 400,
       code: 'VALIDATION_FAILED',
-      message: 'Some fields are invalid.',
-      errors: [
-        { path: 'email', code: 'FIELD_INVALID_EMAIL', message: 'Enter a valid email address.' },
-        { path: 'password', code: 'FIELD_REQUIRED', message: 'This field is required.' },
-      ],
+      message: { ja: '入力内容に誤りがあります。', en: 'Some fields are invalid.' },
+      details: {
+        fields: [
+          {
+            path: 'email',
+            code: 'FIELD_INVALID_EMAIL',
+            message: {
+              ja: 'メールアドレスの形式が正しくありません。',
+              en: 'Enter a valid email address.',
+            },
+          },
+          {
+            path: 'password',
+            code: 'FIELD_REQUIRED',
+            message: { ja: '必須項目です。', en: 'This field is required.' },
+          },
+        ],
+      },
     });
-    const ja = await call('/auth/login', { method: 'POST', body: {} });
-    expect(ja.body?.message).toBe('入力内容に誤りがあります。');
-    expect((ja.body?.errors as { message: string }[])[0]?.message).toBe('必須項目です。');
   });
 
   it('rejects non-JSON requests (415, CSRF defence)', async () => {
@@ -371,9 +388,9 @@ describe('GET /auth/me', () => {
     const res = await call('/auth/me');
     expect(res.status).toBe(401);
     expect(res.body).toEqual({
-      statusCode: 401,
       code: 'AUTH_UNAUTHENTICATED',
-      message: 'ログインが必要です。',
+      message: { ja: 'ログインが必要です。', en: 'Authentication required.' },
+      details: null,
     });
   });
 

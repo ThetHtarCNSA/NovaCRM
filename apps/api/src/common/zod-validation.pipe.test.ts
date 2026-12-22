@@ -1,5 +1,6 @@
-import { loginRequestSchema } from '@novacrm/shared';
+import { createObjectSchema, loginRequestSchema } from '@novacrm/shared';
 import { describe, expect, it } from 'vitest';
+import { toErrorBody } from './api-exception.filter';
 import { AppError } from './app-error';
 import { isJsonContentType } from './json-content-type.middleware';
 import { ZodValidationPipe } from './zod-validation.pipe';
@@ -44,6 +45,57 @@ describe('ZodValidationPipe', () => {
       { path: 'email', code: 'FIELD_REQUIRED' },
       { path: 'password', code: 'FIELD_REQUIRED' },
     ]);
+  });
+});
+
+describe('ZodValidationPipe with shared error codes', () => {
+  it('uses the code a shared schema puts in the issue params', () => {
+    const objectPipe = new ZodValidationPipe(createObjectSchema);
+    let error: unknown;
+    try {
+      objectPipe.transform({
+        apiName: 'Bad__Name',
+        labelJa: 'a',
+        labelEn: 'a',
+        pluralJa: 'a',
+        pluralEn: 'a',
+        color: 'red',
+      });
+    } catch (e) {
+      error = e;
+    }
+    expect((error as AppError).fieldErrors).toEqual([
+      { path: 'apiName', code: 'FIELD_API_NAME_INVALID' },
+      { path: 'color', code: 'FIELD_INVALID_COLOR' },
+    ]);
+  });
+});
+
+describe('toErrorBody', () => {
+  it('builds { code, message: { ja, en }, details } with field errors and extra details', () => {
+    const body = toErrorBody(
+      new AppError(400, 'VALIDATION_FAILED', {}, [{ path: 'email', code: 'FIELD_REQUIRED' }], {
+        settings: ['allowReports'],
+      }),
+    );
+    expect(body).toEqual({
+      code: 'VALIDATION_FAILED',
+      message: { ja: '入力内容に誤りがあります。', en: 'Some fields are invalid.' },
+      details: {
+        settings: ['allowReports'],
+        fields: [
+          {
+            path: 'email',
+            code: 'FIELD_REQUIRED',
+            message: { ja: '必須項目です。', en: 'This field is required.' },
+          },
+        ],
+      },
+    });
+  });
+
+  it('uses details: null when there is nothing more to say', () => {
+    expect(toErrorBody(new AppError(404, 'NOT_FOUND')).details).toBeNull();
   });
 });
 

@@ -51,6 +51,16 @@ export class PermissionService {
     if (!(await this.can(action, object, ctx))) throw new AppError(403, 'PERMISSION_DENIED');
   }
 
+  /**
+   * Setup (metadata) changes — objects, fields, layouts — are for admin
+   * profiles only. Controllers also use AdminGuard; this check keeps the
+   * services safe when they are called from elsewhere. Throws 403 AUTH_FORBIDDEN.
+   */
+  assertCanCustomize(ctx?: PermissionContext): void {
+    const { auth } = ctx ?? this.current();
+    if (!auth.isAdmin) throw new AppError(403, 'AUTH_FORBIDDEN');
+  }
+
   private current(): PermissionContext {
     return { trx: this.tenantDb.trx(), auth: this.tenantDb.auth() };
   }

@@ -1,34 +1,46 @@
 /**
- * Error from an API call, as the UI shows it. The API already translates
- * `message` (and field messages) using the request's Accept-Language.
+ * Error from an API call, as the UI shows it. The API sends every message in
+ * both languages (`{ code, message: { ja, en }, details }`, see ApiErrorBody
+ * in @novacrm/shared); the one for the UI locale is picked here.
  */
 export interface ApiFailure {
   status: number;
   /** API error code, or "NETWORK" when the server could not be reached. */
   code: string;
-  /** Translated message from the API; null when there is none to show. */
+  /** Message in the UI locale; null when there is none to show. */
   message: string | null;
-  /** Translated messages by field path (e.g. "email"), first one per field. */
+  /** Messages by field path (e.g. "email"), first one per field. */
   fieldErrors: Record<string, string>;
 }
 
-/** Reads an API error body (`{ code, message, errors? }`) defensively. */
-export function parseApiError(status: number, body: unknown): ApiFailure {
+/** Picks the text for the locale (Japanese by default) from `{ ja, en }`. */
+function localized(value: unknown, locale: string): string | null {
+  if (!value || typeof value !== 'object') return null;
+  const texts = value as Record<string, unknown>;
+  const text = locale === 'en' ? texts.en : texts.ja;
+  return typeof text === 'string' && text ? text : null;
+}
+
+/** Reads an API error body (`{ code, message: { ja, en }, details }`) defensively. */
+export function parseApiError(status: number, body: unknown, locale = 'ja'): ApiFailure {
   const obj = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+  const details =
+    obj.details && typeof obj.details === 'object' ? (obj.details as Record<string, unknown>) : {};
   const fieldErrors: Record<string, string> = {};
-  if (Array.isArray(obj.errors)) {
-    for (const e of obj.errors as unknown[]) {
+  if (Array.isArray(details.fields)) {
+    for (const e of details.fields as unknown[]) {
       if (!e || typeof e !== 'object') continue;
       const { path, message } = e as Record<string, unknown>;
-      if (typeof path === 'string' && typeof message === 'string' && !(path in fieldErrors)) {
-        fieldErrors[path] = message;
+      const text = localized(message, locale);
+      if (typeof path === 'string' && text !== null && !(path in fieldErrors)) {
+        fieldErrors[path] = text;
       }
     }
   }
   return {
     status,
     code: typeof obj.code === 'string' ? obj.code : 'UNKNOWN',
-    message: typeof obj.message === 'string' && obj.message ? obj.message : null,
+    message: localized(obj.message, locale),
     fieldErrors,
   };
 }
@@ -58,7 +70,7 @@ export async function apiRequest<T>(
     const body: unknown = await res.json().catch(() => null);
     return res.ok
       ? { ok: true, data: body as T }
-      : { ok: false, error: parseApiError(res.status, body) };
+      : { ok: false, error: parseApiError(res.status, body, options.locale) };
   } catch {
     return { ok: false, error: { status: 0, code: 'NETWORK', message: null, fieldErrors: {} } };
   }

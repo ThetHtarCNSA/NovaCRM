@@ -190,6 +190,18 @@ Screens: Login · Home dashboard · List (table + Kanban for Opportunity) · Rec
      **system fields** (backed by `records.owner_id`, `created_by`, `updated_by` and their
      timestamps; shown in layouts, list views, reports and FLS like other fields, but not
      editable by admins). They are intentionally not in `field_definitions` yet.
+   - TODO (from M3-B): **deleting an object that has records** — the Object Manager UI must
+     ask the admin to type the object's name to confirm (like Salesforce), and the API must
+     decide what happens to its `records` (cascade or refuse). `DELETE /metadata/objects/:apiName`
+     today only refuses standard objects and objects referenced by other objects' fields.
+   - TODO (from M3-B): **changing the Record Name type of an object that has records**
+     (`PATCH /metadata/objects/:apiName` with `recordNameType`). Text → Auto Number must number
+     the existing records (from the starting number, in created order) and Auto Number → Text
+     must keep their current names; changing the starting number must not create duplicates.
+     Today the API only updates the metadata (there are no records yet).
+   - Note (from M3-B): every API error has one shape,
+     `{ code, message: { ja, en }, details }` (`ApiErrorBody` in `packages/shared`); invalid
+     inputs are in `details.fields`. Keep it for the records API.
 5. Relationships (lookup, master-detail, cascade/restrict), roll-ups, formula engine, auto numbers, history.
 6. Reports, global search, activities, notes, Kanban.
 7. Japanese/English polish, e2e tests, demo deploy (Render + Neon + Vercel).

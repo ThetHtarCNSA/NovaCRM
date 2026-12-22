@@ -3,37 +3,56 @@ import { parseApiError } from '../lib/api-error';
 import { defaultPermissionProfile, localizedLabel, localizedPlural } from '../lib/labels';
 
 describe('parseApiError', () => {
-  it('reads code, message and the first message per field', () => {
-    expect(
-      parseApiError(400, {
-        statusCode: 400,
-        code: 'VALIDATION_FAILED',
-        message: '入力内容に誤りがあります。',
-        errors: [
-          { path: 'email', code: 'FIELD_INVALID_EMAIL', message: 'メール形式' },
-          { path: 'email', code: 'FIELD_REQUIRED', message: 'second' },
-          { path: 'lastName', code: 'FIELD_REQUIRED', message: '必須項目です。' },
-        ],
-      }),
-    ).toEqual({
+  const body = {
+    code: 'VALIDATION_FAILED',
+    message: { ja: '入力内容に誤りがあります。', en: 'Some fields are invalid.' },
+    details: {
+      fields: [
+        { path: 'email', code: 'FIELD_INVALID_EMAIL', message: { ja: 'メール形式', en: 'Email' } },
+        { path: 'email', code: 'FIELD_REQUIRED', message: { ja: 'second', en: 'second' } },
+        {
+          path: 'lastName',
+          code: 'FIELD_REQUIRED',
+          message: { ja: '必須項目です。', en: 'This field is required.' },
+        },
+      ],
+    },
+  };
+
+  it('reads code, the message for the locale and the first message per field', () => {
+    expect(parseApiError(400, body, 'ja')).toEqual({
       status: 400,
       code: 'VALIDATION_FAILED',
       message: '入力内容に誤りがあります。',
       fieldErrors: { email: 'メール形式', lastName: '必須項目です。' },
     });
+    expect(parseApiError(400, body, 'en')).toEqual({
+      status: 400,
+      code: 'VALIDATION_FAILED',
+      message: 'Some fields are invalid.',
+      fieldErrors: { email: 'Email', lastName: 'This field is required.' },
+    });
   });
 
-  it.each([null, 'text', 42, { errors: 'x' }, { errors: [null, { path: 1 }] }])(
-    'tolerates an unexpected body: %j',
-    (body) => {
-      expect(parseApiError(500, body)).toEqual({
-        status: 500,
-        code: 'UNKNOWN',
-        message: null,
-        fieldErrors: {},
-      });
-    },
-  );
+  it('defaults to Japanese', () => {
+    expect(parseApiError(400, body).message).toBe('入力内容に誤りがあります。');
+  });
+
+  it.each([
+    null,
+    'text',
+    42,
+    { details: 'x' },
+    { details: { fields: [null, { path: 1 }, { path: 'a', message: 'plain' }] } },
+    { message: 'not localized' },
+  ])('tolerates an unexpected body: %j', (bad) => {
+    expect(parseApiError(500, bad)).toEqual({
+      status: 500,
+      code: 'UNKNOWN',
+      message: null,
+      fieldErrors: {},
+    });
+  });
 });
 
 describe('labels', () => {

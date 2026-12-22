@@ -1,5 +1,6 @@
 import { type PipeTransform } from '@nestjs/common';
 import { type z } from 'zod';
+import { isMessageKey } from '../i18n/messages';
 import { AppError, type FieldError } from './app-error';
 
 type Issue = z.core.$ZodIssue;
@@ -18,6 +19,13 @@ export function toFieldErrors(issues: readonly Issue[], input: unknown): FieldEr
   const errors: FieldError[] = [];
   for (const issue of issues) {
     const path = issue.path.map(String).join('.');
+    // Shared schemas name their own error code in the issue's params
+    // (e.g. { code: 'FIELD_API_NAME_INVALID' }).
+    const ownCode = (issue as { params?: { code?: unknown } }).params?.code;
+    if (isMessageKey(ownCode)) {
+      errors.push({ path, code: ownCode });
+      continue;
+    }
     switch (issue.code) {
       case 'invalid_type':
         errors.push({
