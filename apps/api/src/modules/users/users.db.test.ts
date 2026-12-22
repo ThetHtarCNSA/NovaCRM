@@ -13,6 +13,7 @@ import {
   type ApiHarness,
   call,
   createTenantFixture,
+  fieldErrors,
   loginToken,
   startApi,
   TEST_PASSWORD,
@@ -90,9 +91,12 @@ describe('access control', () => {
     const res = await call(api, path, { method, token: standardA, body: {} });
     expect(res.status).toBe(403);
     expect(res.body).toEqual({
-      statusCode: 403,
       code: 'AUTH_FORBIDDEN',
-      message: 'この操作を行う権限がありません。',
+      message: {
+        ja: 'この操作を行う権限がありません。',
+        en: 'You do not have permission to do this.',
+      },
+      details: null,
     });
   });
 
@@ -113,9 +117,12 @@ describe('access control', () => {
     expect(row).toEqual([]);
   });
 
-  it('403 message follows Accept-Language', async () => {
+  it('403 body carries the message in both languages', async () => {
     const res = await call(api, '/users', { token: standardA, lang: 'en' });
-    expect(res.body.message).toBe('You do not have permission to do this.');
+    expect(res.body.message).toEqual({
+      ja: 'この操作を行う権限がありません。',
+      en: 'You do not have permission to do this.',
+    });
   });
 
   it('takes effect at once when an admin is moved to a non-admin profile', async () => {
@@ -213,7 +220,7 @@ describe('POST /users', () => {
     });
     expect(res.status).toBe(400);
     expect(res.body.code).toBe('VALIDATION_FAILED');
-    const paths = (res.body.errors as { path: string }[]).map((e) => e.path);
+    const paths = fieldErrors(res.body).map((e) => e.path);
     expect(paths).toEqual(expect.arrayContaining(['email', 'lastName', 'profileId', 'password']));
   });
 
@@ -230,7 +237,7 @@ describe('POST /users', () => {
       },
     });
     expect(res.status).toBe(400);
-    expect(res.body.errors).toEqual([
+    expect(fieldErrors(res.body)).toEqual([
       expect.objectContaining({ path: 'profileId', code: 'FIELD_INVALID_REFERENCE' }),
       expect.objectContaining({ path: 'roleId', code: 'FIELD_INVALID_REFERENCE' }),
     ]);

@@ -1,6 +1,6 @@
 import type { MessageKey, MessageParams } from '../i18n/messages';
 
-/** One invalid field in a VALIDATION_FAILED response. */
+/** One invalid field in `details.fields` of an error response. */
 export interface FieldError {
   /** Dotted path of the field, e.g. "email". */
   path: string;
@@ -9,9 +9,11 @@ export interface FieldError {
 }
 
 /**
- * An error the client should see. The exception filter turns it into
- * `{ statusCode, code, message, errors? }` with the message in the
- * request's language (see i18n/messages.ts).
+ * An error the client should see. The exception filter turns it into the one
+ * error shape of the API (ApiErrorBody in @novacrm/shared):
+ * `{ code, message: { ja, en }, details }`.
+ * `details` holds the field errors (as `fields`) and any extra JSON data
+ * given here (e.g. the settings that may not be changed).
  */
 export class AppError extends Error {
   constructor(
@@ -19,6 +21,7 @@ export class AppError extends Error {
     readonly code: MessageKey,
     readonly params: MessageParams = {},
     readonly fieldErrors: FieldError[] = [],
+    readonly details: Record<string, unknown> = {},
   ) {
     super(code);
     this.name = 'AppError';

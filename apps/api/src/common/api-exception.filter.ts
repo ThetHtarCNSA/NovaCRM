@@ -7,21 +7,15 @@ import {
   Logger,
 } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
-import { localeFromAcceptLanguage, translate } from '../i18n/messages';
+import type { ApiErrorBody, ApiErrorDetails } from '@novacrm/shared';
+import { type MessageKey, translateAll } from '../i18n/messages';
 import { AppError } from './app-error';
-import type { HttpRequest } from './http';
-
-export interface ApiErrorBody {
-  statusCode: number;
-  code: string;
-  message: string;
-  errors?: { path: string; code: string; message: string }[];
-}
 
 /**
- * Turns every error into JSON. AppErrors get a translated message
- * (Accept-Language: ja | en, default ja). Unknown errors become a generic 500
- * so internal details never reach the client.
+ * Turns every error into the one JSON error shape of the API:
+ * `{ code, message: { ja, en }, details }` (see ApiErrorBody). The message is
+ * always given in both product languages, so clients pick the one they show.
+ * Unknown errors become a generic 500 so internal details never reach the client.
  */
 @Catch()
 export class ApiExceptionFilter implements ExceptionFilter {
@@ -31,44 +25,44 @@ export class ApiExceptionFilter implements ExceptionFilter {
 
   catch(exception: unknown, host: ArgumentsHost): void {
     const ctx = host.switchToHttp();
-    const request = ctx.getRequest<HttpRequest>();
-    const locale = localeFromAcceptLanguage(request.headers['accept-language']);
     const { httpAdapter } = this.adapterHost;
 
     let status: number;
-    let body: unknown;
+    let body: ApiErrorBody;
 
     if (exception instanceof AppError) {
       status = exception.status;
-      const error: ApiErrorBody = {
-        statusCode: status,
-        code: exception.code,
-        message: translate(locale, exception.code, exception.params),
-      };
-      if (exception.fieldErrors.length > 0) {
-        error.errors = exception.fieldErrors.map((f) => ({
-          path: f.path,
-          code: f.code,
-          message: translate(locale, f.code, f.params),
-        }));
-      }
-      body = error;
+      body = toErrorBody(exception);
     } else if (exception instanceof HttpException) {
+      // Framework errors (unknown route, body parser, …): same shape, no internals.
       status = exception.getStatus();
-      body =
-        status === HttpStatus.NOT_FOUND
-          ? { statusCode: status, code: 'NOT_FOUND', message: translate(locale, 'NOT_FOUND') }
-          : exception.getResponse();
+      body = errorBody(status === HttpStatus.NOT_FOUND ? 'NOT_FOUND' : 'REQUEST_FAILED');
     } else {
       this.logger.error(exception instanceof Error ? exception.stack : String(exception));
       status = HttpStatus.INTERNAL_SERVER_ERROR;
-      body = {
-        statusCode: status,
-        code: 'INTERNAL_ERROR',
-        message: translate(locale, 'INTERNAL_ERROR'),
-      } satisfies ApiErrorBody;
+      body = errorBody('INTERNAL_ERROR');
     }
 
     httpAdapter.reply(ctx.getResponse(), body, status);
   }
+}
+
+function errorBody(code: MessageKey, details: ApiErrorDetails | null = null): ApiErrorBody {
+  return { code, message: translateAll(code), details };
+}
+
+export function toErrorBody(error: AppError): ApiErrorBody {
+  const details: ApiErrorDetails = { ...error.details };
+  if (error.fieldErrors.length > 0) {
+    details.fields = error.fieldErrors.map((f) => ({
+      path: f.path,
+      code: f.code,
+      message: translateAll(f.code, f.params),
+    }));
+  }
+  return {
+    code: error.code,
+    message: translateAll(error.code, error.params),
+    details: Object.keys(details).length > 0 ? details : null,
+  };
 }

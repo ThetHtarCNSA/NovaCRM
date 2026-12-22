@@ -66,6 +66,12 @@ export async function call<T = Record<string, unknown>>(
   };
 }
 
+/** `details.fields` of an API error body (empty when there are none). */
+export function fieldErrors(body: unknown): { path: string; code: string }[] {
+  const details = (body as { details?: { fields?: unknown } } | null)?.details;
+  return Array.isArray(details?.fields) ? (details.fields as { path: string; code: string }[]) : [];
+}
+
 /** Logs in and returns the session token (throws unless the login succeeds). */
 export async function loginToken(
   api: ApiHarness,

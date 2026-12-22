@@ -15,6 +15,7 @@ import {
   type ApiHarness,
   call,
   createTenantFixture,
+  fieldErrors,
   loginToken,
   startApi,
   type TenantFixture,
@@ -209,7 +210,7 @@ describe('PUT /profiles/:id/object-permissions', () => {
     ]);
     expect(res.status).toBe(400);
     expect(res.body).toMatchObject({ code: 'VALIDATION_FAILED' });
-    expect((res.body as unknown as { errors: unknown[] }).errors).toEqual([
+    expect(fieldErrors(res.body)).toEqual([
       expect.objectContaining({ path: 'permissions.3.objectId', code: 'FIELD_DUPLICATE' }),
       expect.objectContaining({ path: 'permissions.0.objectId', code: 'FIELD_INVALID_REFERENCE' }),
       expect.objectContaining({ path: 'permissions.1.objectId', code: 'FIELD_INVALID_REFERENCE' }),
