@@ -155,6 +155,46 @@ export function autoNumberFormatError(format: string): string | null {
   return null;
 }
 
+/** Default time zone for auto number date tokens (CLAUDE.md §10). */
+export const DEFAULT_TIME_ZONE = 'Asia/Tokyo';
+
+/**
+ * The display value of auto number `n` in `format` (Salesforce rules):
+ * `{000}` is the number padded with zeros to at least that many digits
+ * (longer numbers are shown in full), `{YYYY}` `{YY}` `{MM}` `{DD}` are the
+ * date of `date` in `timeZone`. Returns null when the format is not valid or
+ * `n` is not a whole number of 0 or more.
+ *
+ *   formatAutoNumber('INV-{0000}', 7)           -> "INV-0007"
+ *   formatAutoNumber('{YYYY}{MM}-{00}', 123, d) -> "202612-123"
+ */
+export function formatAutoNumber(
+  format: string,
+  n: number,
+  date: Date = new Date(),
+  timeZone: string = DEFAULT_TIME_ZONE,
+): string | null {
+  if (autoNumberFormatError(format) !== null) return null;
+  if (!Number.isSafeInteger(n) || n < 0) return null;
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date);
+  const part = (type: 'year' | 'month' | 'day') => parts.find((p) => p.type === type)?.value ?? '';
+  const year = part('year').padStart(4, '0');
+  const tokens: Record<string, string> = {
+    YYYY: year,
+    YY: year.slice(-2),
+    MM: part('month'),
+    DD: part('day'),
+  };
+  return format.replace(AUTO_NUMBER_TOKEN, (_match, token: string) =>
+    /^0+$/.test(token) ? String(n).padStart(token.length, '0') : (tokens[token] ?? ''),
+  );
+}
+
 export const autoNumberFormatSchema = z.string().superRefine((value, ctx) => {
   const error = autoNumberFormatError(value);
   if (error) {

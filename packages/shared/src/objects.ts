@@ -378,6 +378,8 @@ export interface ObjectSummary {
   deploymentStatus: DeploymentStatus;
   hasTab: boolean;
   color: string | null;
+  /** Number of fields of the object (the record-name field included). */
+  fieldCount: number;
   updatedAt: string;
 }
 

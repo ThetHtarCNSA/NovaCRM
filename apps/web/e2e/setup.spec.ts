@@ -36,6 +36,12 @@ test.describe('Setup > ユーザー (admin)', () => {
       .getByRole('navigation', { name: 'メインメニュー' })
       .getByRole('link', { name: '設定' })
       .click();
+    // Setup opens on Object Manager (prototype order); go to Users from the Setup menu.
+    await expect(page).toHaveURL(/\/ja\/setup\/objects$/, NAVIGATION);
+    await page
+      .getByRole('navigation', { name: '設定メニュー' })
+      .getByRole('link', { name: 'ユーザー' })
+      .click();
     await expect(page).toHaveURL(/\/ja\/setup\/users$/, NAVIGATION);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('ユーザー');
 
