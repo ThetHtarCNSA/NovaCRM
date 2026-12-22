@@ -11,6 +11,8 @@ export interface ApiFailure {
   message: string | null;
   /** Messages by field path (e.g. "email"), first one per field. */
   fieldErrors: Record<string, string>;
+  /** The error's `details` object as sent (e.g. `referencedBy` of OBJECT_IN_USE). */
+  details: Record<string, unknown>;
 }
 
 /** Picks the text for the locale (Japanese by default) from `{ ja, en }`. */
@@ -42,6 +44,7 @@ export function parseApiError(status: number, body: unknown, locale = 'ja'): Api
     code: typeof obj.code === 'string' ? obj.code : 'UNKNOWN',
     message: localized(obj.message, locale),
     fieldErrors,
+    details,
   };
 }
 
@@ -52,26 +55,33 @@ export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: ApiFailur
  * (the session cookie is sent automatically).
  */
 export async function apiRequest<T>(
-  method: 'GET' | 'POST' | 'PATCH' | 'PUT',
+  method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
   path: string,
   options: { body?: unknown; locale: string },
 ): Promise<ApiResult<T>> {
+  const hasBody = method !== 'GET' && method !== 'DELETE';
+  // The API refuses state-changing requests (DELETE too) without this type (CSRF defence).
+  const sendsJsonType = method !== 'GET';
   try {
     const res = await fetch(`/api${path}`, {
       method,
       headers: {
         accept: 'application/json',
         'accept-language': options.locale,
-        ...(method === 'GET' ? {} : { 'content-type': 'application/json' }),
+        ...(sendsJsonType ? { 'content-type': 'application/json' } : {}),
       },
-      body: method === 'GET' ? undefined : JSON.stringify(options.body ?? {}),
+      body: hasBody ? JSON.stringify(options.body ?? {}) : undefined,
       credentials: 'same-origin',
     });
-    const body: unknown = await res.json().catch(() => null);
+    // 204 No Content (DELETE) has no body.
+    const body: unknown = res.status === 204 ? null : await res.json().catch(() => null);
     return res.ok
       ? { ok: true, data: body as T }
       : { ok: false, error: parseApiError(res.status, body, options.locale) };
   } catch {
-    return { ok: false, error: { status: 0, code: 'NETWORK', message: null, fieldErrors: {} } };
+    return {
+      ok: false,
+      error: { status: 0, code: 'NETWORK', message: null, fieldErrors: {}, details: {} },
+    };
   }
 }

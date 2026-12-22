@@ -215,6 +215,17 @@ Screens: Login · Home dashboard · List (table + Kanban for Opportunity) · Rec
      stored as shown (10 = 10%) and read as 0.1 inside formulas (Salesforce).
    - TODO (from M3-D): changing a formula field's **return type** (PATCH) does not re-check the
      other formulas that use it; re-check them (and refuse the change if one breaks).
+   - TODO (from M3-E): **Deployment Status must have a real effect** (§7). While an object's
+     `deployment_status = 'in_development'`, only admin profiles may see its tab in the main
+     navigation and open its list / record pages; enforce it in the API too (records endpoints
+     answer 404/403 to non-admins), not only by hiding the tab. `has_tab = false` hides the tab
+     for everyone.
+   - Note (from M3-E): the Object Manager UI is in `apps/web/components/setup/objects/`
+     (form ↔ API body helpers in `apps/web/lib/object-form.ts`, layout helpers in
+     `apps/web/lib/page-layout.ts`). `formatAutoNumber()` in `packages/shared` gives the
+     display value of an auto number (date tokens in Asia/Tokyo): use it for record names.
+     `useUnsavedChangesGuard()` (`apps/web/lib/use-unsaved-changes.ts`) asks before leaving a
+     page with unsaved changes; reuse it for record forms.
    - Note (from M3-B): every API error has one shape,
      `{ code, message: { ja, en }, details }` (`ApiErrorBody` in `packages/shared`); invalid
      inputs are in `details.fields`. Keep it for the records API.

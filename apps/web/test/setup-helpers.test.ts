@@ -20,13 +20,13 @@ describe('parseApiError', () => {
   };
 
   it('reads code, the message for the locale and the first message per field', () => {
-    expect(parseApiError(400, body, 'ja')).toEqual({
+    expect(parseApiError(400, body, 'ja')).toMatchObject({
       status: 400,
       code: 'VALIDATION_FAILED',
       message: '入力内容に誤りがあります。',
       fieldErrors: { email: 'メール形式', lastName: '必須項目です。' },
     });
-    expect(parseApiError(400, body, 'en')).toEqual({
+    expect(parseApiError(400, body, 'en')).toMatchObject({
       status: 400,
       code: 'VALIDATION_FAILED',
       message: 'Some fields are invalid.',
@@ -46,12 +46,20 @@ describe('parseApiError', () => {
     { details: { fields: [null, { path: 1 }, { path: 'a', message: 'plain' }] } },
     { message: 'not localized' },
   ])('tolerates an unexpected body: %j', (bad) => {
-    expect(parseApiError(500, bad)).toEqual({
+    expect(parseApiError(500, bad)).toMatchObject({
       status: 500,
       code: 'UNKNOWN',
       message: null,
       fieldErrors: {},
     });
+  });
+
+  it('keeps the details object (e.g. referencedBy) and ignores a non-object one', () => {
+    const referencedBy = [{ objectApiName: 'A__c', fieldApiName: 'B__c' }];
+    expect(
+      parseApiError(409, { code: 'OBJECT_IN_USE', details: { referencedBy } }).details,
+    ).toEqual({ referencedBy });
+    expect(parseApiError(500, { details: 'x' }).details).toEqual({});
   });
 });
 

@@ -89,12 +89,19 @@ export class ObjectsService {
     const rows = await this.tenantDb
       .trx()
       .selectFrom('object_definitions')
-      .selectAll()
+      .selectAll('object_definitions')
+      .select((eb) =>
+        eb
+          .selectFrom('field_definitions')
+          .select((c) => c.fn.countAll<string>().as('n'))
+          .whereRef('field_definitions.object_id', '=', 'object_definitions.id')
+          .as('field_count'),
+      )
       .orderBy('is_custom')
       .orderBy('label_en')
       .orderBy('api_name')
       .execute();
-    return rows.map(toSummary);
+    return rows.map((row) => toSummary(row, Number(row.field_count ?? 0)));
   }
 
   async get(apiName: string): Promise<ObjectDetail> {
@@ -436,7 +443,7 @@ function toSettings(row: ObjectRow): Omit<ObjectSettings, 'autoNumberNext'> {
   };
 }
 
-function toSummary(row: ObjectRow): ObjectSummary {
+function toSummary(row: ObjectRow, fieldCount: number): ObjectSummary {
   return {
     id: row.id,
     apiName: row.api_name,
@@ -449,6 +456,7 @@ function toSummary(row: ObjectRow): ObjectSummary {
     deploymentStatus: row.deployment_status,
     hasTab: row.has_tab,
     color: row.color,
+    fieldCount,
     updatedAt: row.updated_at.toISOString(),
   };
 }

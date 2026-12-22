@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   autoNumberFormatError,
+  formatAutoNumber,
   FIELD_TYPE_KEYS,
   FIELD_TYPES,
   type FieldTypeKey,
@@ -342,5 +343,41 @@ describe('splitFieldSettings', () => {
     );
     expect(columns.length).toBeNull();
     expect(config).toEqual({ related_object_id: RELATED_ID, on_delete: 'clear' });
+  });
+});
+
+describe('formatAutoNumber', () => {
+  // 2026-12-31 20:00 UTC is already 2027-01-01 in Tokyo.
+  const newYearInTokyo = new Date('2026-12-31T20:00:00Z');
+
+  it('pads the number to the placeholder width', () => {
+    expect(formatAutoNumber('A-{0000}', 1)).toBe('A-0001');
+    expect(formatAutoNumber('A-{0000}', 0)).toBe('A-0000');
+    expect(formatAutoNumber('{0}', 42)).toBe('42');
+  });
+
+  it('shows longer numbers in full', () => {
+    expect(formatAutoNumber('A-{00}', 12345)).toBe('A-12345');
+  });
+
+  it('fills date tokens in Asia/Tokyo by default', () => {
+    expect(formatAutoNumber('INV-{YYYY}{MM}{DD}-{000}', 7, newYearInTokyo)).toBe(
+      'INV-20270101-007',
+    );
+    expect(formatAutoNumber('{YY}-{MM}-{0}', 3, newYearInTokyo)).toBe('27-01-3');
+  });
+
+  it('uses another time zone when given', () => {
+    expect(formatAutoNumber('{YYYY}{MM}{DD}-{0}', 1, newYearInTokyo, 'UTC')).toBe('20261231-1');
+  });
+
+  it.each([
+    ['no placeholder', 'A-', 1],
+    ['unknown token', 'A-{X}-{0}', 1],
+    ['negative number', 'A-{0}', -1],
+    ['fraction', 'A-{0}', 1.5],
+    ['NaN', 'A-{0}', Number.NaN],
+  ])('returns null for %s', (_case, format, n) => {
+    expect(formatAutoNumber(format, n)).toBeNull();
   });
 });

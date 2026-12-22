@@ -423,6 +423,18 @@ describe('GET /metadata/objects', () => {
     expect(res.body[0]!.isCustom).toBe(false);
   });
 
+  it('counts the fields of each object', async () => {
+    const mine = await createObject(adminA);
+    const res = await call<ObjectSummary[]>(api, '/metadata/objects', { token: adminA });
+    const created = res.body.find((o) => o.apiName === mine.apiName);
+    // A new custom object has only its record-name field.
+    expect(created?.fieldCount).toBe(1);
+    for (const summary of res.body.filter((o) => !o.isCustom)) {
+      const detail = await call<ObjectDetail>(api, objectPath(summary.apiName), { token: adminA });
+      expect(summary.fieldCount).toBe(detail.body.fields.length);
+    }
+  });
+
   it('finds an object by api_name ignoring case, with fields and layout', async () => {
     for (const apiName of ['Opportunity', 'opportunity', 'OPPORTUNITY']) {
       const res = await call<ObjectDetail>(api, objectPath(apiName), { token: adminA });

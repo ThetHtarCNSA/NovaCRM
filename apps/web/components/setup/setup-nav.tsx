@@ -2,14 +2,15 @@
 
 import { useTranslations } from 'next-intl';
 import { Link, usePathname } from '@/i18n/navigation';
-import { SETUP_PERMISSIONS_PATH, SETUP_USERS_PATH } from '@/lib/auth-paths';
+import { SETUP_OBJECTS_PATH, SETUP_PERMISSIONS_PATH, SETUP_USERS_PATH } from '@/lib/auth-paths';
 import { cn } from '@/lib/utils';
 
-/** Left menu of Setup (Object Manager is added in Milestone 3). */
+/** Left menu of Setup (prototype order: Object Manager, Users, Roles & Permissions). */
 export function SetupNav() {
   const t = useTranslations('Setup');
   const pathname = usePathname();
   const items = [
+    { href: SETUP_OBJECTS_PATH, label: t('objects') },
     { href: SETUP_USERS_PATH, label: t('users') },
     { href: SETUP_PERMISSIONS_PATH, label: t('permissions') },
   ];
@@ -21,7 +22,8 @@ export function SetupNav() {
     >
       <div className="px-2.5 py-2 font-bold">{t('title')}</div>
       {items.map((item) => {
-        const active = pathname === item.href;
+        // Object Manager stays selected on its sub-pages (/setup/objects/…).
+        const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
         return (
           <Link
             key={item.href}
