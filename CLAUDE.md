@@ -199,6 +199,19 @@ Screens: Login · Home dashboard · List (table + Kanban for Opportunity) · Rec
      the existing records (from the starting number, in created order) and Auto Number → Text
      must keep their current names; changing the starting number must not create duplicates.
      Today the API only updates the metadata (there are no records yet).
+   - TODO (from M3-C): **inactive picklist values** (`picklist_values.is_active = false`, set when
+     an admin removes a value) must not be offered on new records but must still display on
+     existing records. Re-adding a value with the same api_name (trim, any case) reactivates the row.
+   - TODO (from M3-C): **shrinking a field's `length`** below the longest stored value must be
+     refused once records exist; today `PATCH .../fields/:fieldApiName` allows any length within
+     the type limits.
+   - TODO (from M3-C): create the **partial unique expression index on `records.data`** for fields
+     marked Unique / External ID (§5.3) when the `records` table is added, and keep it in step with
+     field create / PATCH / DELETE.
+   - Note (from M3-C): formula "Check Syntax" is a stub (`packages/shared/src/formula/check-syntax.ts`);
+     Milestone 3-D replaces it with the real engine behind the same `checkFormulaSyntax()` /
+     `extractFieldReferences()` functions (the field API uses them for validation, cycle checks and
+     the "field in use" check on delete).
    - Note (from M3-B): every API error has one shape,
      `{ code, message: { ja, en }, details }` (`ApiErrorBody` in `packages/shared`); invalid
      inputs are in `details.fields`. Keep it for the records API.

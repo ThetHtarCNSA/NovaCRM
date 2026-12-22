@@ -445,5 +445,5 @@ export interface ObjectReference {
   fieldApiName: string;
   fieldLabelJa: string;
   fieldLabelEn: string;
-  type: 'lookup' | 'master_detail';
+  type: 'lookup' | 'master_detail' | 'roll_up_summary';
 }

@@ -31,6 +31,13 @@ const ja = {
     '標準オブジェクトで変更できるのは表示ラベル、説明、ヘルプ設定のみです。',
   OBJECT_IN_USE:
     '他のオブジェクトの参照関係または主従関係の項目がこのオブジェクトを参照しているため、削除できません。',
+  // Metadata (Fields & Relationships, page layouts)
+  FIELD_API_NAME_TAKEN: 'この API 参照名の項目は既にこのオブジェクトに存在します。',
+  FIELD_STANDARD_PROTECTED: '標準項目は削除できません。',
+  FIELD_STANDARD_SETTING_NOT_EDITABLE:
+    '標準項目で変更できるのは表示ラベル、説明、ヘルプテキスト、履歴管理、項目レベルセキュリティ、ページレイアウトのみです。',
+  FIELD_IN_USE: '他の数式または積み上げ集計項目がこの項目を使用しているため、削除できません。',
+  FIELD_TYPE_DISABLED: 'このデータ型は使用できません（外部オブジェクトが必要です）。',
   INTERNAL_ERROR: 'サーバーエラーが発生しました。しばらくしてから再試行してください。',
   // Field-level validation errors
   FIELD_REQUIRED: '必須項目です。',
@@ -48,6 +55,20 @@ const ja = {
   FIELD_INVALID_COLOR: '色は #RRGGBB 形式で入力してください。',
   FIELD_INVALID_AUTO_NUMBER_FORMAT:
     '表示形式には {0000} のような連番を1つ含めてください（使用可能: {YYYY} {YY} {MM} {DD}）。',
+  FIELD_OPTION_NOT_ALLOWED: 'このデータ型ではこの設定は使用できません。',
+  FIELD_REQUIRED_IN_LAYOUT: '必須項目はページレイアウトから外せません。',
+  FIELD_MASTER_DETAIL_CUSTOM_ONLY: '主従関係はカスタムオブジェクトにのみ作成できます。',
+  FIELD_MASTER_DETAIL_LIMIT: '1つのオブジェクトに作成できる主従関係は2つまでです。',
+  FIELD_MASTER_DETAIL_SELF: '主従関係で自分自身のオブジェクトを主にすることはできません。',
+  FIELD_MASTER_DETAIL_CIRCULAR: '主従関係が循環するため作成できません。',
+  FIELD_MASTER_DETAIL_TOO_DEEP: '主従関係は3階層までしか作成できません。',
+  FIELD_ROLL_UP_NOT_MASTER:
+    '積み上げ集計は、選択したオブジェクトの主従関係の主オブジェクトにのみ作成できます。',
+  FIELD_ROLL_UP_FIELD_NOT_NUMERIC:
+    '合計・最小・最大には数値・通貨・パーセントの項目を選択してください。',
+  FIELD_FORMULA_SYNTAX: '数式の{position}文字目付近に構文エラーがあります。',
+  FIELD_FORMULA_UNKNOWN_FIELD: '数式で使われている項目「{name}」が存在しません。',
+  FIELD_FORMULA_CIRCULAR: '数式が循環参照しています。',
 } as const;
 
 export type MessageKey = keyof typeof ja;
@@ -74,6 +95,12 @@ const en: Record<MessageKey, string> = {
     'On a standard object, only the labels, description and help settings can be changed.',
   OBJECT_IN_USE:
     'This object cannot be deleted because lookup or master-detail fields on other objects refer to it.',
+  FIELD_API_NAME_TAKEN: 'A field with this API name already exists on this object.',
+  FIELD_STANDARD_PROTECTED: 'Standard fields cannot be deleted.',
+  FIELD_STANDARD_SETTING_NOT_EDITABLE:
+    'On a standard field, only the labels, description, help text, history tracking, field-level security and page layout can be changed.',
+  FIELD_IN_USE: 'This field cannot be deleted because a formula or roll-up summary field uses it.',
+  FIELD_TYPE_DISABLED: 'This data type is not available (requires an external object).',
   INTERNAL_ERROR: 'A server error occurred. Please try again later.',
   FIELD_REQUIRED: 'This field is required.',
   FIELD_INVALID_EMAIL: 'Enter a valid email address.',
@@ -90,6 +117,20 @@ const en: Record<MessageKey, string> = {
   FIELD_INVALID_COLOR: 'Enter the color as #RRGGBB.',
   FIELD_INVALID_AUTO_NUMBER_FORMAT:
     'The display format must contain one number placeholder such as {0000} (allowed: {YYYY} {YY} {MM} {DD}).',
+  FIELD_OPTION_NOT_ALLOWED: 'This option is not available for this data type.',
+  FIELD_REQUIRED_IN_LAYOUT: 'Required fields cannot be removed from the page layout.',
+  FIELD_MASTER_DETAIL_CUSTOM_ONLY:
+    'Master-detail relationships can only be created on custom objects.',
+  FIELD_MASTER_DETAIL_LIMIT: 'An object can have at most 2 master-detail relationships.',
+  FIELD_MASTER_DETAIL_SELF: 'An object cannot be its own master.',
+  FIELD_MASTER_DETAIL_CIRCULAR: 'This master-detail relationship would create a cycle.',
+  FIELD_MASTER_DETAIL_TOO_DEEP: 'Master-detail relationships can be at most 3 levels deep.',
+  FIELD_ROLL_UP_NOT_MASTER:
+    'A roll-up summary can only be created on the master object of a master-detail relationship with the selected object.',
+  FIELD_ROLL_UP_FIELD_NOT_NUMERIC: 'SUM, MIN and MAX need a number, currency or percent field.',
+  FIELD_FORMULA_SYNTAX: 'Syntax error in the formula near character {position}.',
+  FIELD_FORMULA_UNKNOWN_FIELD: 'The formula uses a field that does not exist: {name}.',
+  FIELD_FORMULA_CIRCULAR: 'The formula refers to itself (circular reference).',
 };
 
 const catalogs: Record<Locale, Record<MessageKey, string>> = { ja, en };
