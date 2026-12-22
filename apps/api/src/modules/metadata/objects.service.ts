@@ -1,9 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
-  API_NAME_PATTERN,
   CUSTOM_SUFFIX,
   type CreateObjectInput,
-  type FieldSummary,
   type ObjectDetail,
   type ObjectReference,
   type ObjectSettingKey,
@@ -12,15 +10,14 @@ import {
   OBJECT_SETTING_KEYS,
   objectSettingIssues,
   parseFieldConfig,
-  type PicklistValueSummary,
   type RecordNameType,
   STANDARD_OBJECT_EDITABLE_SETTINGS,
   splitFieldSettings,
   type UpdateObjectInput,
 } from '@novacrm/shared';
-import { type Selectable, sql, type Transaction } from 'kysely';
+import { sql, type Transaction } from 'kysely';
 import { AppError, type FieldError } from '../../common/app-error';
-import type { Database, ObjectDefinitionsTable } from '../../database/database';
+import type { Database } from '../../database/database';
 import { TenantDbService } from '../../database/tenant-db.service';
 import { PermissionService } from '../permissions/permission.service';
 import {
@@ -28,8 +25,16 @@ import {
   grantDefaultFieldPermissions,
   grantDefaultObjectPermissions,
 } from '../tenants/provision-tenant';
+import {
+  defaultLayoutSummary,
+  findObject,
+  findObjectOrNull,
+  isUniqueViolation,
+  type ObjectRow,
+  picklistValuesByField,
+  toFieldSummary,
+} from './metadata-rows';
 
-const UNIQUE_VIOLATION = '23505';
 const API_NAME_INDEXES = new Set([
   'object_definitions_api_name_ci',
   'object_definitions_tenant_id_api_name_key',
@@ -38,8 +43,6 @@ const API_NAME_INDEXES = new Set([
 /** api_name of every object's record-name field (maps to records.name). */
 const NAME_FIELD_API_NAME = 'Name';
 const TEXT_NAME_LENGTH = 255;
-
-type ObjectRow = Selectable<ObjectDefinitionsTable>;
 
 /** Settings stored 1:1 in an object_definitions column (autoNumberStart is special). */
 const SETTING_COLUMNS = {
@@ -274,28 +277,19 @@ export class ObjectsService {
   // --- helpers ------------------------------------------------------------------------
 
   /** The object by api_name, ignoring case; 404 when missing (or another tenant's). */
-  private async findRow(
+  private findRow(
     trx: Transaction<Database>,
     apiName: string,
     opts: { lock?: boolean } = {},
   ): Promise<ObjectRow> {
-    const row = await this.findRowOrNull(trx, apiName, opts);
-    if (!row) throw new AppError(404, 'NOT_FOUND');
-    return row;
+    return findObject(trx, apiName, opts.lock ? 'update' : undefined);
   }
 
-  private async findRowOrNull(
+  private findRowOrNull(
     trx: Transaction<Database>,
     apiName: string,
-    opts: { lock?: boolean } = {},
   ): Promise<ObjectRow | undefined> {
-    if (!API_NAME_PATTERN.test(apiName)) return undefined;
-    let query = trx
-      .selectFrom('object_definitions')
-      .selectAll()
-      .where((eb) => eb(eb.fn('lower', ['api_name']), '=', apiName.toLowerCase()));
-    if (opts.lock) query = query.forUpdate();
-    return query.executeTakeFirst();
+    return findObjectOrNull(trx, apiName);
   }
 
   /** Fields of OTHER objects that point at the object (lookup, master-detail, roll-up). */
@@ -393,50 +387,10 @@ export class ObjectsService {
       .orderBy('sort_order')
       .orderBy('api_name')
       .execute();
-    const fieldIds = fields.map((f) => f.id);
-    const picklistValues = fieldIds.length
-      ? await trx
-          .selectFrom('picklist_values')
-          .selectAll()
-          .where('field_id', 'in', fieldIds)
-          .orderBy('sort_order')
-          .orderBy('api_name')
-          .execute()
-      : [];
-    const valuesByField = new Map<string, PicklistValueSummary[]>();
-    for (const v of picklistValues) {
-      const list = valuesByField.get(v.field_id) ?? [];
-      list.push({
-        id: v.id,
-        apiName: v.api_name,
-        labelJa: v.label_ja,
-        labelEn: v.label_en,
-        sortOrder: v.sort_order,
-        isDefault: v.is_default,
-        isActive: v.is_active,
-      });
-      valuesByField.set(v.field_id, list);
-    }
-
-    const layout = await trx
-      .selectFrom('page_layouts')
-      .selectAll()
-      .where('object_id', '=', object.id)
-      .where('is_default', '=', true)
-      .executeTakeFirst();
-    const items = layout
-      ? await trx
-          .selectFrom('page_layout_items as i')
-          .innerJoin('field_definitions as f', (join) =>
-            join.onRef('f.tenant_id', '=', 'i.tenant_id').onRef('f.id', '=', 'i.field_id'),
-          )
-          .select(['i.field_id', 'f.api_name', 'i.sort_order'])
-          .where('i.layout_id', '=', layout.id)
-          .orderBy('i.sort_order')
-          .orderBy('f.api_name')
-          .execute()
-      : [];
-
+    const valuesByField = await picklistValuesByField(
+      trx,
+      fields.map((f) => f.id),
+    );
     return {
       id: object.id,
       apiName: object.api_name,
@@ -445,43 +399,8 @@ export class ObjectsService {
       autoNumberNext: Number(object.auto_number_next),
       createdAt: object.created_at.toISOString(),
       updatedAt: object.updated_at.toISOString(),
-      fields: fields.map((f): FieldSummary => ({
-        id: f.id,
-        apiName: f.api_name,
-        labelJa: f.label_ja,
-        labelEn: f.label_en,
-        type: f.type,
-        isCustom: f.is_custom,
-        isNameField: f.is_name_field,
-        required: f.required,
-        unique: f.unique,
-        caseSensitive: f.case_sensitive,
-        externalId: f.external_id,
-        defaultValue: f.default_value,
-        length: f.length,
-        decimalPlaces: f.decimal_places,
-        visibleLines: f.visible_lines,
-        description: f.description,
-        helpText: f.help_text,
-        trackHistory: f.track_history,
-        sortOrder: f.sort_order,
-        inLayout: f.in_layout,
-        config: f.config,
-        picklistValues: valuesByField.get(f.id) ?? [],
-      })),
-      layout: layout
-        ? {
-            id: layout.id,
-            apiName: layout.api_name,
-            labelJa: layout.label_ja,
-            labelEn: layout.label_en,
-            items: items.map((i) => ({
-              fieldId: i.field_id,
-              fieldApiName: i.api_name,
-              sortOrder: i.sort_order,
-            })),
-          }
-        : null,
+      fields: fields.map((f) => toFieldSummary(f, valuesByField.get(f.id) ?? [])),
+      layout: await defaultLayoutSummary(trx, object.id),
     };
   }
 }
@@ -599,14 +518,7 @@ async function withApiNameCheck<T>(write: () => Promise<T>): Promise<T> {
   try {
     return await write();
   } catch (error) {
-    const e = error as { code?: unknown; constraint?: unknown } | null;
-    if (
-      e?.code === UNIQUE_VIOLATION &&
-      typeof e.constraint === 'string' &&
-      API_NAME_INDEXES.has(e.constraint)
-    ) {
-      throw apiNameTaken();
-    }
+    if (isUniqueViolation(error, API_NAME_INDEXES)) throw apiNameTaken();
     throw error;
   }
 }

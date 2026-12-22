@@ -157,7 +157,13 @@ export function autoNumberFormatError(format: string): string | null {
 
 export const autoNumberFormatSchema = z.string().superRefine((value, ctx) => {
   const error = autoNumberFormatError(value);
-  if (error) ctx.addIssue({ code: 'custom', message: error });
+  if (error) {
+    ctx.addIssue({
+      code: 'custom',
+      message: error,
+      params: { code: 'FIELD_INVALID_AUTO_NUMBER_FORMAT' },
+    });
+  }
 });
 
 // --- Config schemas per type -----------------------------------------------------
@@ -691,3 +697,29 @@ export function splitFieldSettings(settings: Record<string, unknown>): {
     config,
   };
 }
+
+/**
+ * The reverse of splitFieldSettings(): the settings of a stored field (config
+ * jsonb + the column settings its type offers), ready to be merged with a
+ * change and validated again with parseFieldConfig().
+ */
+export function joinFieldSettings(
+  type: FieldTypeKey,
+  columns: FieldColumnSettings,
+  config: Record<string, unknown>,
+): Record<string, unknown> {
+  const options: readonly string[] = FIELD_TYPES[type].options;
+  const settings: Record<string, unknown> = { ...config };
+  for (const key of FIELD_COLUMN_SETTINGS) {
+    if (!options.includes(key)) continue;
+    const value = columns[key];
+    if (value !== null) settings[key] = value;
+  }
+  return settings;
+}
+
+/** Field types whose values are numbers that roll-up SUM / MIN / MAX can aggregate. */
+export const NUMERIC_FIELD_TYPES: readonly FieldTypeKey[] = ['number', 'currency', 'percent'];
+
+/** Picklist types (values in picklist_values). */
+export const PICKLIST_FIELD_TYPES: readonly FieldTypeKey[] = ['picklist', 'multi_picklist'];
