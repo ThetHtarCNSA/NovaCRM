@@ -1,13 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import {
-  checkFormulaSyntax,
   type CreateFieldInput,
+  extractFieldReferences,
   FIELD_TYPES,
   type FieldDetail,
   type FieldPermissionInput,
   type FieldReference,
   type FieldTypeKey,
   fieldOptionIssues,
+  type FormulaReturnType,
   joinFieldSettings,
   NUMERIC_FIELD_TYPES,
   type PageLayoutSummary,
@@ -26,6 +27,7 @@ import type { Database } from '../../database/database';
 import { TenantDbService } from '../../database/tenant-db.service';
 import { PermissionService } from '../permissions/permission.service';
 import { ensureDefaultLayout, grantDefaultFieldPermissions } from '../tenants/provision-tenant';
+import { checkObjectFormula, formulaFieldError } from './formula-metadata';
 import {
   defaultLayoutSummary,
   type FieldRow,
@@ -438,7 +440,7 @@ export class FieldsService {
         break;
       }
       case 'formula': {
-        await checkFormula(trx, object, field, String(settings.formula));
+        await checkFormula(trx, object, field, settings);
         break;
       }
       default:
@@ -638,68 +640,24 @@ async function checkRollUp(
 }
 
 /**
- * Check Syntax (stub until Milestone 3-D), then every field reference must be
- * a field of the same object, and formulas must not refer to themselves
- * (directly or through other formula fields).
+ * Full formula check with the formula engine: syntax, references to fields
+ * of the same object, field types and argument types, the field's return
+ * type, and circular references (directly or through other formula fields).
+ * Any error → 400 with `details.formulaError` (code, position, ja/en message).
  */
 async function checkFormula(
   trx: Trx,
   object: ObjectRow,
-  field: { id: string | null; apiName: string },
-  formula: string,
+  field: { apiName: string },
+  settings: Record<string, unknown>,
 ): Promise<void> {
-  const result = checkFormulaSyntax(formula);
+  const result = await checkObjectFormula(trx, object, {
+    formula: String(settings.formula),
+    returnType: settings.return_type as FormulaReturnType,
+    fieldApiName: field.apiName,
+  });
   if (!result.ok) {
-    throw invalid(
-      [
-        {
-          path: 'settings.formula',
-          code: 'FIELD_FORMULA_SYNTAX',
-          params: { position: result.error.position + 1 },
-        },
-      ],
-      { formulaError: result.error },
-    );
-  }
-
-  const self = field.apiName.toLowerCase();
-  const refs = result.references.map((r) => r.toLowerCase());
-  if (refs.includes(self)) {
-    throw invalid([{ path: 'settings.formula', code: 'FIELD_FORMULA_CIRCULAR' }]);
-  }
-  const fields = await trx
-    .selectFrom('field_definitions')
-    .select(['id', 'api_name', 'type', 'config'])
-    .where('object_id', '=', object.id)
-    .execute();
-  const names = new Set(fields.map((f) => f.api_name.toLowerCase()));
-  const unknown = result.references.find((r) => !names.has(r.toLowerCase()));
-  if (unknown !== undefined) {
-    throw invalid([
-      { path: 'settings.formula', code: 'FIELD_FORMULA_UNKNOWN_FIELD', params: { name: unknown } },
-    ]);
-  }
-
-  // Formula graph of the object with this field's new references.
-  const graph = new Map<string, string[]>();
-  for (const f of fields) {
-    if (f.type !== 'formula' || f.id === field.id) continue;
-    const other = checkFormulaSyntax(String(f.config.formula ?? ''));
-    graph.set(
-      f.api_name.toLowerCase(),
-      other.ok ? other.references.map((r) => r.toLowerCase()) : [],
-    );
-  }
-  const stack = [...refs];
-  const seen = new Set<string>();
-  while (stack.length > 0) {
-    const name = stack.pop()!;
-    if (name === self) {
-      throw invalid([{ path: 'settings.formula', code: 'FIELD_FORMULA_CIRCULAR' }]);
-    }
-    if (seen.has(name)) continue;
-    seen.add(name);
-    stack.push(...(graph.get(name) ?? []));
+    throw invalid([formulaFieldError(result.error)], { formulaError: result.error });
   }
 }
 
@@ -736,8 +694,8 @@ async function fieldReferences(
     .orderBy('api_name')
     .execute();
   for (const f of formulas) {
-    const result = checkFormulaSyntax(String(f.config.formula ?? ''));
-    if (result.ok && result.references.some((r) => r.toLowerCase() === name)) {
+    const references = extractFieldReferences(String(f.config.formula ?? ''));
+    if (references.some((r) => r.toLowerCase() === name)) {
       out.push(ref(object, f, 'formula'));
     }
   }

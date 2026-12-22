@@ -1,0 +1,32 @@
+/** Formula functions (CLAUDE.md §6.2). Signatures and implementations: functions.ts. */
+export const FORMULA_FUNCTION_NAMES = [
+  'IF',
+  'AND',
+  'OR',
+  'NOT',
+  'ROUND',
+  'ABS',
+  'MAX',
+  'MIN',
+  'MOD',
+  'FLOOR',
+  'CEILING',
+  'TODAY',
+  'NOW',
+  'TEXT',
+  'VALUE',
+  'LEN',
+  'UPPER',
+  'LOWER',
+  'LEFT',
+  'RIGHT',
+  'CONTAINS',
+  'ISBLANK',
+  'BLANKVALUE',
+  'ISPICKVAL',
+  'YEAR',
+  'MONTH',
+  'DAY',
+] as const;
+
+export type FormulaFunctionName = (typeof FORMULA_FUNCTION_NAMES)[number];

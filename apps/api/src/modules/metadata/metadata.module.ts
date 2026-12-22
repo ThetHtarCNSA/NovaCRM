@@ -2,13 +2,15 @@ import { Module } from '@nestjs/common';
 import { PermissionsModule } from '../permissions/permissions.module';
 import { FieldsController } from './fields.controller';
 import { FieldsService } from './fields.service';
+import { FormulaController } from './formula.controller';
+import { FormulaService } from './formula.service';
 import { ObjectsController } from './objects.controller';
 import { ObjectsService } from './objects.service';
 
-/** Metadata engine (Setup): objects, fields and page layouts. */
+/** Metadata engine (Setup): objects, fields, page layouts and the formula check. */
 @Module({
   imports: [PermissionsModule],
-  controllers: [ObjectsController, FieldsController],
-  providers: [ObjectsService, FieldsService],
+  controllers: [ObjectsController, FieldsController, FormulaController],
+  providers: [ObjectsService, FieldsService, FormulaService],
 })
 export class MetadataModule {}

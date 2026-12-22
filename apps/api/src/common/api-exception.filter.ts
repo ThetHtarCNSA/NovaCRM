@@ -57,7 +57,7 @@ export function toErrorBody(error: AppError): ApiErrorBody {
     details.fields = error.fieldErrors.map((f) => ({
       path: f.path,
       code: f.code,
-      message: translateAll(f.code, f.params),
+      message: f.message ?? translateAll(f.code, f.params),
     }));
   }
   return {

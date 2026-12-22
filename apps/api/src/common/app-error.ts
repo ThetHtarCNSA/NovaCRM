@@ -1,3 +1,4 @@
+import type { LocalizedText } from '@novacrm/shared';
 import type { MessageKey, MessageParams } from '../i18n/messages';
 
 /** One invalid field in `details.fields` of an error response. */
@@ -6,6 +7,11 @@ export interface FieldError {
   path: string;
   code: MessageKey;
   params?: MessageParams;
+  /**
+   * A more precise message than the code's catalog text, already in both
+   * languages (e.g. the formula engine's "3文字目: …" for FIELD_FORMULA_*).
+   */
+  message?: LocalizedText;
 }
 
 /**
