@@ -215,10 +215,11 @@ test.describe('List view (admin)', () => {
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(labelJa);
       await expect(count(page)).toHaveText('0 件');
       await expect(page.getByTestId('record-empty')).toHaveText('レコードはまだありません');
-      // 新規 opens the placeholder until the record form exists.
+      // 新規 opens the record form (record-form.spec.ts covers it).
       await page.getByRole('button', { name: '新規' }).click();
-      await expect(page.getByRole('dialog')).toContainText('準備中');
-      await page.getByRole('dialog').getByRole('button', { name: '閉じる' }).first().click();
+      await expect(page.getByRole('dialog')).toContainText(`${labelJa}の新規作成`);
+      await page.getByRole('dialog').getByRole('button', { name: 'キャンセル' }).click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
 
       // A standard user sees neither the tab nor the page.
       const other = await browser.newContext();

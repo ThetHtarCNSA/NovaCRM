@@ -269,10 +269,24 @@ Screens: Login · Home dashboard · List (table + Kanban for Opportunity) · Rec
      (`pickListColumns()`). Reuse it for the record form (M4-D) and detail page (M4-E).
      `GET /navigation/tabs` builds the main tabs. The list returns `totalCount`; text sorts use
      the ICU collation `ja-x-icu` (`TEXT_SORT_COLLATION`). List state (search, sort, cursor
-     history for 前へ) is in the URL: `apps/web/lib/record-list.ts`. 新規 / 編集 open a
-     placeholder dialog (`components/records/coming-soon-dialog.tsx`) until M4-D, and
+     history for 前へ) is in the URL: `apps/web/lib/record-list.ts`.
      `/o/[object]/[id]` is a minimal record page until M4-E. Playwright runs 4 workers locally
      (one `next dev` server is the bottleneck).
+   - Note (from M4-D): the Create/Edit modal is `components/records/form/record-form-dialog.tsx`
+     (opened by 新規 / 編集 in the list and 編集 on the record page). One input per field type is
+     registered in `FIELD_INPUTS` (`form/field-inputs.tsx`, `satisfies Record<FieldTypeKey, …>`;
+     formula, roll-up and external lookup are `null` = not in the form). Form logic without
+     React is in `apps/web/lib/record-form.ts`: start values (defaults / record values), form ↔
+     API values, client checks with the shared `validateFieldValue()`, and the body (a new
+     record sends every editable field, null when blank; an edit sends **only the changed
+     fields**, null for a cleared value). Only **datetime** is converted (Asia/Tokyo input ↔
+     UTC); date and time are never shifted. Number inputs are `type="text"` +
+     `inputMode="decimal"` and normalise full-width digits and commas (`１２，０００` → `12000`).
+     Inactive picklist values the record has stay selectable when editing, never on new
+     records. Rich text uses TipTap (`@tiptap/react`, `pm`, `starter-kit`, `extension-link`);
+     the API still sanitises the HTML. Japanese IME: an e2e test drives a composition through
+     the Chromium DevTools protocol; the real-IME check is `docs/manual-tests/record-form-ime.md`.
+     Owner is not in the form yet (system fields, see the M3-A note).
    - Note (from M3-B): every API error has one shape,
      `{ code, message: { ja, en }, details }` (`ApiErrorBody` in `packages/shared`); invalid
      inputs are in `details.fields`. Keep it for the records API.
