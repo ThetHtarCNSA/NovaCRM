@@ -39,7 +39,9 @@
   "Nav": {
     "label": "メインメニュー",
     "home": "ホーム",
-    "setup": "設定"
+    "setup": "設定",
+    "devBadge": "開発中",
+    "devBadgeLabel": "開発中のオブジェクト（管理者のみ表示）"
   },
   "Common": {
     "cancel": "キャンセル",
@@ -405,5 +407,40 @@
       "roll_up_relationship": "この主従関係を使う積み上げ集計"
     },
     "deleted": "項目「{label}」を削除しました"
+  },
+  "RecordList": {
+    "search": "このリストを検索",
+    "searchButton": "検索",
+    "count": "{count, number} 件",
+    "new": "新規",
+    "edit": "編集",
+    "delete": "削除",
+    "actions": "操作",
+    "rowActions": "{name} の操作",
+    "empty": "レコードはまだありません",
+    "noMatch": "該当するレコードはありません",
+    "previous": "前へ",
+    "next": "次へ",
+    "page": "{page} ページ",
+    "pagination": "ページ移動",
+    "sortedAsc": "昇順",
+    "sortedDesc": "降順",
+    "sortBy": "{label} で並べ替え",
+    "deleteTitle": "レコードの削除",
+    "deleteConfirm": "「{name}」を削除しますか？",
+    "deleting": "削除中…",
+    "deleted": "「{name}」を削除しました",
+    "comingSoonTitle": "準備中",
+    "comingSoonBody": "レコードの作成・編集画面は現在準備中です。",
+    "invalidState": "リストの条件が正しくないため、最初のページを表示しています。"
+  },
+  "RecordPage": {
+    "backToList": "{plural} に戻る",
+    "details": "詳細",
+    "system": "システム情報",
+    "owner": "所有者",
+    "createdBy": "作成者",
+    "updatedBy": "最終更新者",
+    "userAt": "{name}、{at}"
   }
 }

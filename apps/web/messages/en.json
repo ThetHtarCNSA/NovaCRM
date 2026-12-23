@@ -39,7 +39,9 @@
   "Nav": {
     "label": "Main menu",
     "home": "Home",
-    "setup": "Setup"
+    "setup": "Setup",
+    "devBadge": "In dev",
+    "devBadgeLabel": "Object in development (shown to admins only)"
   },
   "Common": {
     "cancel": "Cancel",
@@ -405,5 +407,40 @@
       "roll_up_relationship": "roll-up summary over this relationship"
     },
     "deleted": "Field \"{label}\" deleted"
+  },
+  "RecordList": {
+    "search": "Search this list",
+    "searchButton": "Search",
+    "count": "{count, plural, one {# record} other {# records}}",
+    "new": "New",
+    "edit": "Edit",
+    "delete": "Delete",
+    "actions": "Actions",
+    "rowActions": "Actions for {name}",
+    "empty": "No records yet",
+    "noMatch": "No matching records",
+    "previous": "Previous",
+    "next": "Next",
+    "page": "Page {page}",
+    "pagination": "Pagination",
+    "sortedAsc": "ascending",
+    "sortedDesc": "descending",
+    "sortBy": "Sort by {label}",
+    "deleteTitle": "Delete record",
+    "deleteConfirm": "Delete \"{name}\"?",
+    "deleting": "Deleting…",
+    "deleted": "\"{name}\" was deleted",
+    "comingSoonTitle": "Coming soon",
+    "comingSoonBody": "Creating and editing records is not available yet.",
+    "invalidState": "The list settings were not valid, so the first page is shown."
+  },
+  "RecordPage": {
+    "backToList": "Back to {plural}",
+    "details": "Details",
+    "system": "System information",
+    "owner": "Owner",
+    "createdBy": "Created by",
+    "updatedBy": "Last modified by",
+    "userAt": "{name}, {at}"
   }
 }

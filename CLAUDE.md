@@ -230,8 +230,8 @@ Screens: Login · Home dashboard · List (table + Kanban for Opportunity) · Rec
      stored as shown (10 = 10%) and read as 0.1 inside formulas (Salesforce).
    - TODO (from M3-D): changing a formula field's **return type** (PATCH) does not re-check the
      other formulas that use it; re-check them (and refuse the change if one breaks).
-   - Done in M4-B (API): records endpoints answer 404 to non-admins for In Development objects.
-     TODO (M4 UI, from M3-E): hide the tab as well. **Deployment Status must have a real effect** (§7). While an object's
+   - Done in M4-B (API) and M4-C (UI): records endpoints answer 404 to non-admins for In
+     Development objects, and the tab is hidden from them (admins see a 開発中 badge). **Deployment Status must have a real effect** (§7). While an object's
      `deployment_status = 'in_development'`, only admin profiles may see its tab in the main
      navigation and open its list / record pages; enforce it in the API too (records endpoints
      answer 404/403 to non-admins), not only by hiding the tab. `has_tab = false` hides the tab
@@ -263,6 +263,16 @@ Screens: Login · Home dashboard · List (table + Kanban for Opportunity) · Rec
      the length check.
    - TODO (M5, from M4-B): referenced records are not locked while a lookup is saved; the lookup
      delete rules (clear / restrict / cascade) must handle a reference deleted meanwhile.
+   - Note (from M4-C): `GET /records/:object/describe` (`RecordObjectDescribe` in `packages/shared`)
+     gives the caller's object permissions and every visible field (type, required, readOnly,
+     help text, picklist values, lookup target, layout order, sortable) plus `listColumns`
+     (`pickListColumns()`). Reuse it for the record form (M4-D) and detail page (M4-E).
+     `GET /navigation/tabs` builds the main tabs. The list returns `totalCount`; text sorts use
+     the ICU collation `ja-x-icu` (`TEXT_SORT_COLLATION`). List state (search, sort, cursor
+     history for 前へ) is in the URL: `apps/web/lib/record-list.ts`. 新規 / 編集 open a
+     placeholder dialog (`components/records/coming-soon-dialog.tsx`) until M4-D, and
+     `/o/[object]/[id]` is a minimal record page until M4-E. Playwright runs 4 workers locally
+     (one `next dev` server is the bottleneck).
    - Note (from M3-B): every API error has one shape,
      `{ code, message: { ja, en }, details }` (`ApiErrorBody` in `packages/shared`); invalid
      inputs are in `details.fields`. Keep it for the records API.

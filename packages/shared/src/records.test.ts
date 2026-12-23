@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FIELD_TYPE_KEYS, type FieldTypeKey } from './field-types';
 import {
+  pickListColumns,
   decimalDigits,
   defaultFieldValue,
   formatFieldValue,
@@ -361,5 +362,45 @@ describe('isFilterSupported', () => {
     expect(isFilterSupported('picklist', 'eq')).toBe(true);
     expect(isFilterSupported('encrypted_text', 'eq')).toBe(false);
     expect(isFilterSupported('rich_text_area', 'contains')).toBe(false);
+  });
+});
+
+describe('pickListColumns', () => {
+  const f = (
+    apiName: string,
+    type: FieldTypeKey,
+    layoutOrder: number | null,
+    isNameField = false,
+  ) => ({
+    apiName,
+    type,
+    layoutOrder,
+    isNameField,
+  });
+
+  it('puts the record name first, then layout fields in layout order', () => {
+    expect(
+      pickListColumns([
+        f('B__c', 'number', 2),
+        f('A__c', 'text', 1),
+        f('Name', 'text', 3, true),
+        f('Off__c', 'text', null),
+      ]),
+    ).toEqual(['Name', 'A__c', 'B__c']);
+  });
+
+  it('skips multi-line text and keeps at most 6 columns', () => {
+    const fields = [
+      f('Name', 'auto_number', 0, true),
+      f('Area__c', 'text_area', 1),
+      f('Long__c', 'long_text_area', 2),
+      f('Rich__c', 'rich_text_area', 3),
+      ...['C1', 'C2', 'C3', 'C4', 'C5', 'C6'].map((n, i) => f(`${n}__c`, 'email', 10 + i)),
+    ];
+    expect(pickListColumns(fields)).toEqual(['Name', 'C1__c', 'C2__c', 'C3__c', 'C4__c', 'C5__c']);
+  });
+
+  it('works without a visible record name', () => {
+    expect(pickListColumns([f('X__c', 'url', 0)])).toEqual(['X__c']);
   });
 });

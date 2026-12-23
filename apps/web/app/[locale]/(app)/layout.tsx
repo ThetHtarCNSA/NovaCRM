@@ -1,9 +1,11 @@
+import type { NavigationTab } from '@novacrm/shared';
 import { setRequestLocale } from 'next-intl/server';
 import type { ReactNode } from 'react';
 import { AppHeader } from '@/components/app-header';
 import { AppNav } from '@/components/app-nav';
 import { redirect } from '@/i18n/navigation';
 import { LOGIN_PATH } from '@/lib/auth-paths';
+import { apiGet } from '@/lib/server-api';
 import { getCurrentUser } from '@/lib/session';
 
 type Props = {
@@ -20,13 +22,18 @@ export default async function AppLayout({ children, params }: Props) {
   const { locale } = await params;
   setRequestLocale(locale);
 
-  const me = await getCurrentUser();
+  // Both in parallel: without a valid session the tabs call (401) also redirects to login.
+  // Tabs are the objects the user may open (refreshed by router.refresh() after Setup changes).
+  const [me, tabs] = await Promise.all([
+    getCurrentUser(),
+    apiGet<NavigationTab[]>('/navigation/tabs', locale),
+  ]);
   if (!me) return redirect({ href: LOGIN_PATH, locale });
 
   return (
     <div className="flex min-h-screen flex-col">
       <AppHeader user={me.user} />
-      <AppNav isAdmin={me.profile.isAdmin} />
+      <AppNav isAdmin={me.profile.isAdmin} tabs={tabs} />
       <main className="flex-1">{children}</main>
     </div>
   );

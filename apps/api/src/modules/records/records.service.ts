@@ -5,12 +5,18 @@ import {
   formatFieldValue,
   formatUserName,
   maskEncryptedValue,
+  type NavigationTab,
   type ObjectAction,
+  pickListColumns,
+  type RecordDescribeField,
   type RecordDetail,
   type RecordFieldValue,
   type RecordListResponse,
   type RecordLocale,
+  type RecordObjectDescribe,
+  type RecordRelatedObject,
   type RecordWriteInput,
+  SORTABLE_FIELD_TYPES,
   validateFieldValue,
 } from '@novacrm/shared';
 import { sql, type Selectable, type Transaction } from 'kysely';
@@ -72,30 +78,36 @@ export class RecordsService {
     for (const f of scope.fields) {
       if (f.relatedObjectId) readableTargets.set(f.id, await scope.readable(f.relatedObjectId));
     }
-    const { limit, sort, where } = parseListQuery(
+    const { limit, sort, where, after } = parseListQuery(
       query,
       scope.fields,
       (f) => readableTargets.get(f.id) === true,
     );
 
-    let q = scope.trx
+    let base = scope.trx
       .selectFrom('records as r')
-      .selectAll('r')
-      .select(sql<string | null>`(${sort.expr})::text`.as('sort_value'))
       .where('r.object_id', '=', scope.object.id)
       .where('r.is_deleted', '=', false);
-    for (const condition of where) q = q.where(condition);
+    for (const condition of where) base = base.where(condition);
+
+    let q = base.selectAll('r').select(sql<string | null>`(${sort.expr})::text`.as('sort_value'));
+    if (after) q = q.where(after);
+    // One transaction = one connection: run the two queries one after the other.
     const rows = await q
       .orderBy(sort.expr, (ob) => (sort.dir === 'asc' ? ob.asc() : ob.desc()).nullsLast())
       .orderBy('r.id', sort.dir)
       .limit(limit + 1)
       .execute();
+    const count = await base
+      .select((eb) => eb.fn.countAll<string>().as('n'))
+      .executeTakeFirstOrThrow();
 
     const page = rows.slice(0, limit);
     const last = page.at(-1);
     return {
       records: await this.toDetails(scope, page),
       nextCursor: rows.length > limit && last ? encodeCursor(sort, last.sort_value, last.id) : null,
+      totalCount: Number(count.n),
     };
   }
 
@@ -103,6 +115,120 @@ export class RecordsService {
     const scope = await this.scope(objectApiName, 'read', locale);
     const row = await this.findRow(scope, id);
     return (await this.toDetails(scope, [row]))[0]!;
+  }
+
+  /**
+   * Metadata of the object for the record pages (list, form, detail): the
+   * caller's object permissions and every field they can see. Same access
+   * rules as the records (404 for In Development objects, 403 without read).
+   */
+  async describe(objectApiName: string): Promise<RecordObjectDescribe> {
+    const scope = await this.scope(objectApiName, 'read', undefined);
+    const { object } = scope;
+    const visible = scope.fields.filter((f) => f.visible);
+    const ordered = [
+      ...visible
+        .filter((f) => f.layoutOrder !== null)
+        .sort((a, b) => a.layoutOrder! - b.layoutOrder!),
+      ...visible.filter((f) => f.layoutOrder === null),
+    ];
+
+    const relatedIds = [
+      ...new Set(ordered.flatMap((f) => (f.relatedObjectId ? [f.relatedObjectId] : []))),
+    ];
+    const relatedRows = relatedIds.length
+      ? await scope.trx
+          .selectFrom('object_definitions')
+          .select(['id', 'api_name', 'label_ja', 'label_en'])
+          .where('id', 'in', relatedIds)
+          .execute()
+      : [];
+    const related = new Map<string, RecordRelatedObject>();
+    for (const row of relatedRows) {
+      related.set(row.id, {
+        apiName: row.api_name,
+        labelJa: row.label_ja,
+        labelEn: row.label_en,
+        readable: await scope.readable(row.id),
+      });
+    }
+
+    const fields: RecordDescribeField[] = ordered.map((f) => {
+      const relatedObject = f.relatedObjectId ? (related.get(f.relatedObjectId) ?? null) : null;
+      return {
+        apiName: f.apiName,
+        type: f.type,
+        length: f.length,
+        decimalPlaces: f.decimalPlaces,
+        config: f.config,
+        picklistValues: f.picklistValues,
+        labelJa: f.labelJa,
+        labelEn: f.labelEn,
+        helpText: f.helpText,
+        required: this.isRequired(scope, f),
+        readOnly: f.readOnly || isComputed(f) || this.nameIsAutoNumber(scope, f),
+        isNameField: f.isNameField,
+        defaultValue: f.defaultValue,
+        visibleLines: f.visibleLines,
+        layoutOrder: f.layoutOrder,
+        sortable:
+          SORTABLE_FIELD_TYPES.includes(f.type) &&
+          (f.relatedObjectId === null || relatedObject?.readable === true),
+        relatedObject,
+      };
+    });
+
+    return {
+      apiName: object.api_name,
+      labelJa: object.label_ja,
+      labelEn: object.label_en,
+      pluralJa: object.plural_ja,
+      pluralEn: object.plural_en,
+      isCustom: object.is_custom,
+      color: object.color,
+      deploymentStatus: object.deployment_status,
+      recordNameType: object.record_name_type,
+      permissions: await this.permissions.objectAccess(
+        { id: object.id },
+        { trx: scope.trx, auth: scope.auth },
+      ),
+      fields,
+      listColumns: pickListColumns(fields),
+    };
+  }
+
+  /**
+   * Tabs of the main navigation: objects with a tab the caller may read;
+   * In Development objects for admin profiles only (CLAUDE.md §7).
+   * Standard objects first (in creation order), then custom objects.
+   */
+  async tabs(): Promise<NavigationTab[]> {
+    const trx = this.tenantDb.trx();
+    const auth = this.tenantDb.auth();
+    let query = trx
+      .selectFrom('object_definitions')
+      .selectAll()
+      .where('has_tab', '=', true)
+      .orderBy('is_custom')
+      .orderBy('created_at')
+      .orderBy('api_name');
+    if (!auth.isAdmin) query = query.where('deployment_status', '=', 'deployed');
+    const rows = await query.execute();
+    const readable = await this.permissions.readableObjectIds(
+      rows.map((r) => r.id),
+      { trx, auth },
+    );
+    return rows
+      .filter((r) => readable.has(r.id))
+      .map((r) => ({
+        apiName: r.api_name,
+        labelJa: r.label_ja,
+        labelEn: r.label_en,
+        pluralJa: r.plural_ja,
+        pluralEn: r.plural_en,
+        color: r.color,
+        inDevelopment: r.deployment_status === 'in_development',
+      }));
   }
 
   async create(

@@ -12,6 +12,10 @@ export interface RecordField extends RecordFieldMeta {
   /** Maps to records.name (api_name "Name"). */
   isNameField: boolean;
   defaultValue: string | null;
+  helpText: string | null;
+  visibleLines: number | null;
+  /** Position on the object's default page layout (0-based); null when not on it. */
+  layoutOrder: number | null;
   /** Lookup / master-detail: the related object. */
   relatedObjectId: string | null;
   /** Unique or External ID (has a unique index on records). */
@@ -20,7 +24,7 @@ export interface RecordField extends RecordFieldMeta {
   readOnly: boolean;
 }
 
-/** Every field of an object in layout order, with picklist values and the caller's FLS. */
+/** Every field of an object in field order, with picklist values, layout position and the caller's FLS. */
 export async function loadRecordFields(
   trx: Transaction<Database>,
   objectId: string,
@@ -47,6 +51,23 @@ export async function loadRecordFields(
           .orderBy('api_name')
           .execute();
 
+  const layoutItems = await trx
+    .selectFrom('page_layout_items as i')
+    .innerJoin('page_layouts as l', (join) =>
+      join.onRef('l.tenant_id', '=', 'i.tenant_id').onRef('l.id', '=', 'i.layout_id'),
+    )
+    .innerJoin('field_definitions as f', (join) =>
+      join.onRef('f.tenant_id', '=', 'i.tenant_id').onRef('f.id', '=', 'i.field_id'),
+    )
+    .select('i.field_id')
+    .where('l.object_id', '=', objectId)
+    .where('l.is_default', '=', true)
+    // Same order as the layout editor (defaultLayoutSummary).
+    .orderBy('i.sort_order')
+    .orderBy('f.api_name')
+    .execute();
+  const layoutOrder = new Map(layoutItems.map((item, index) => [item.field_id, index] as const));
+
   return rows.map((r) => {
     const flags = access.get(r.id) ?? { visible: false, readOnly: true };
     const related = r.config.related_object_id;
@@ -71,6 +92,9 @@ export async function loadRecordFields(
       required: r.required,
       isNameField: r.is_name_field,
       defaultValue: r.default_value,
+      helpText: r.help_text,
+      visibleLines: r.visible_lines,
+      layoutOrder: layoutOrder.get(r.id) ?? null,
       relatedObjectId:
         (r.type === 'lookup' || r.type === 'master_detail') && typeof related === 'string'
           ? related

@@ -57,6 +57,24 @@ export class PermissionService {
     return (await this.objectAccess(object, ctx))[action];
   }
 
+  /** The ids among `objectIds` the caller may read (one query, for navigation tabs). */
+  async readableObjectIds(
+    objectIds: readonly string[],
+    ctx?: PermissionContext,
+  ): Promise<Set<string>> {
+    const { trx, auth } = ctx ?? this.current();
+    if (objectIds.length === 0) return new Set();
+    if (auth.isAdmin) return new Set(objectIds);
+    const rows = await trx
+      .selectFrom('object_permissions')
+      .select('object_id')
+      .where('profile_id', '=', auth.profileId)
+      .where('can_read', '=', true)
+      .where('object_id', 'in', objectIds)
+      .execute();
+    return new Set(rows.map((r) => r.object_id));
+  }
+
   /** Throws 403 PERMISSION_DENIED unless the caller may do `action` on the object. */
   async assert(action: ObjectAction, object: ObjectRef, ctx?: PermissionContext): Promise<void> {
     if (!(await this.can(action, object, ctx))) throw new AppError(403, 'PERMISSION_DENIED');

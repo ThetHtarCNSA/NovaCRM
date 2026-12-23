@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } fr
 import {
   type RecordDetail,
   type RecordListResponse,
+  type RecordObjectDescribe,
   type RecordWriteInput,
   recordWriteSchema,
 } from '@novacrm/shared';
@@ -24,6 +25,12 @@ export class RecordsController {
     @Query() query: Record<string, unknown>,
   ): Promise<RecordListResponse> {
     return this.records.list(objectApiName, query);
+  }
+
+  /** Declared before ':id' so "describe" is never read as a record id. */
+  @Get('describe')
+  describe(@Param('objectApiName') objectApiName: string): Promise<RecordObjectDescribe> {
+    return this.records.describe(objectApiName);
   }
 
   @Get(':id')
