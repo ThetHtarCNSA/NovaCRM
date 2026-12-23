@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { ObjectIcon } from '@/components/records/object-icon';
+import { RecordPageActions } from '@/components/records/record-page-actions';
 import { cardClass } from '@/components/setup/styles';
 import { Link } from '@/i18n/navigation';
 import { localizedLabel, localizedPlural } from '@/lib/labels';
@@ -46,14 +47,15 @@ export default async function RecordPage({ params }: Props) {
         ← {t('backToList', { plural: localizedPlural(describe, locale) })}
       </Link>
 
-      <section className={`${cardClass} flex items-center gap-3 px-5 py-4`}>
+      <section className={`${cardClass} flex flex-wrap items-center gap-3 px-5 py-4`}>
         <ObjectIcon describe={describe} />
-        <div>
+        <div className="flex-1">
           <div className="text-xs text-[#5C5C5C]">{localizedLabel(describe, locale)}</div>
           <h1 className="m-0 text-xl font-bold" data-testid="record-name">
             {record.name}
           </h1>
         </div>
+        <RecordPageActions describe={describe} recordId={record.id} />
       </section>
 
       <section className={`${cardClass} px-5 py-4`}>

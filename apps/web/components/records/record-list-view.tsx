@@ -20,10 +20,11 @@ import {
   nextPageState,
   pageNumber,
   previousPageState,
+  recordPath,
   sortState,
 } from '@/lib/record-list';
-import { ComingSoonDialog } from './coming-soon-dialog';
 import { DeleteRecordDialog } from './delete-record-dialog';
+import { RecordFormDialog } from './form/record-form-dialog';
 import { ObjectIcon } from './object-icon';
 
 type Props = {
@@ -47,7 +48,8 @@ export function RecordListView({ describe, state, page, reset }: Props) {
   const locale = useLocale();
   const router = useRouter();
   const [query, setQuery] = useState(state.q);
-  const [comingSoon, setComingSoon] = useState(false);
+  /** The open create (recordId null) / edit form. */
+  const [form, setForm] = useState<{ recordId: string | null } | null>(null);
   const [deleting, setDeleting] = useState<RecordDetail | null>(null);
   const [status, setStatus] = useState<Status | null>(
     reset ? { kind: 'error', text: t('invalidState') } : null,
@@ -93,7 +95,11 @@ export function RecordListView({ describe, state, page, reset }: Props) {
           </button>
         </form>
         {permissions.create && (
-          <button type="button" className={primaryButtonClass} onClick={() => setComingSoon(true)}>
+          <button
+            type="button"
+            className={primaryButtonClass}
+            onClick={() => setForm({ recordId: null })}
+          >
             {t('new')}
           </button>
         )}
@@ -199,7 +205,7 @@ export function RecordListView({ describe, state, page, reset }: Props) {
                         <button
                           type="button"
                           className={smallButtonClass}
-                          onClick={() => setComingSoon(true)}
+                          onClick={() => setForm({ recordId: record.id })}
                         >
                           {t('edit')}
                         </button>
@@ -246,7 +252,23 @@ export function RecordListView({ describe, state, page, reset }: Props) {
         </nav>
       )}
 
-      <ComingSoonDialog open={comingSoon} onOpenChange={setComingSoon} />
+      {form && (
+        <RecordFormDialog
+          describe={describe}
+          recordId={form.recordId}
+          onClose={() => setForm(null)}
+          onSaved={(record, created) => {
+            setForm(null);
+            if (created) {
+              // Like Salesforce: a new record opens on its own page.
+              router.push(recordPath(describe.apiName, record.id));
+              return;
+            }
+            setStatus({ kind: 'success', text: t('saved', { name: record.name }) });
+            router.refresh();
+          }}
+        />
+      )}
       <DeleteRecordDialog
         objectApiName={describe.apiName}
         record={deleting}
