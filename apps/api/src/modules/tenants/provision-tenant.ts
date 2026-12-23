@@ -1,4 +1,5 @@
 import {
+  defaultFieldPermissionFor,
   FIELD_TYPES,
   type FieldTypeKey,
   FULL_OBJECT_ACCESS,
@@ -389,12 +390,12 @@ export function defaultFieldPermission(
   profile: { api_name: string; is_admin: boolean },
   field: { type: FieldTypeKey },
 ): FieldPermissionFlags {
-  const computed = FIELD_TYPES[field.type].readOnly;
-  if (profile.is_admin || profile.api_name === 'standard_user') {
-    return { visible: true, read_only: computed };
-  }
-  if (profile.api_name === 'read_only') return { visible: true, read_only: true };
-  return { visible: false, read_only: false };
+  // One rule for the API and the wizard (packages/shared).
+  const flags = defaultFieldPermissionFor(
+    { apiName: profile.api_name, isAdmin: profile.is_admin },
+    field.type,
+  );
+  return { visible: flags.visible, read_only: flags.readOnly };
 }
 
 /**

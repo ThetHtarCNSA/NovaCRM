@@ -387,6 +387,41 @@ describe('master-detail', () => {
     expect(errorCodes(res.body)).toEqual(['type:FIELD_MASTER_DETAIL_CUSTOM_ONLY']);
   });
 
+  it('GET object lists the lookups and master-details pointing at it (childRelationships)', async () => {
+    const master = await createObject();
+    const detail = await createObject();
+    const other = await createObject();
+    await addField(detail.apiName, masterDetail('Master', master.id));
+    await addField(other.apiName, {
+      apiName: 'Ref',
+      type: 'lookup',
+      settings: { related_object_id: master.id },
+    });
+    await addField(master.apiName, {
+      apiName: 'Parent',
+      type: 'lookup',
+      settings: { related_object_id: master.id },
+    });
+    const res = await call<ObjectDetail>(api, objectPath(master.apiName), { token: adminA });
+    expect(res.status).toBe(200);
+    const byObject = new Map(
+      [
+        [detail.apiName, 'Master__c', 'master_detail'],
+        [other.apiName, 'Ref__c', 'lookup'],
+        [master.apiName, 'Parent__c', 'lookup'],
+      ].map(([o, f, type]) => [`${o}.${f}`, type]),
+    );
+    expect(res.body.childRelationships).toHaveLength(3);
+    for (const r of res.body.childRelationships) {
+      expect(byObject.get(`${r.objectApiName}.${r.fieldApiName}`)).toBe(r.type);
+      expect(r.objectId).toMatch(/^[0-9a-f-]{36}$/);
+      expect(r.fieldLabelJa).toBe('項目');
+    }
+    // Nothing points at the detail object.
+    const detailRes = await call<ObjectDetail>(api, objectPath(detail.apiName), { token: adminA });
+    expect(detailRes.body.childRelationships).toEqual([]);
+  });
+
   it('cannot point at its own object (a self lookup is fine, see above)', async () => {
     const obj = await createObject();
     const res = await postField(obj.apiName, {

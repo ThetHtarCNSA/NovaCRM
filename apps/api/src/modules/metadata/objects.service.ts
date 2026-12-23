@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+  type ChildRelationship,
   CUSTOM_SUFFIX,
   type CreateObjectInput,
   type ObjectDetail,
@@ -408,7 +409,45 @@ export class ObjectsService {
       updatedAt: object.updated_at.toISOString(),
       fields: fields.map((f) => toFieldSummary(f, valuesByField.get(f.id) ?? [])),
       layout: await defaultLayoutSummary(trx, object.id),
+      childRelationships: await this.childRelationships(trx, object.id),
     };
+  }
+
+  /** Lookup and master-detail fields (self lookups included) whose related object is this one. */
+  private async childRelationships(
+    trx: Transaction<Database>,
+    objectId: string,
+  ): Promise<ChildRelationship[]> {
+    const rows = await trx
+      .selectFrom('field_definitions as f')
+      .innerJoin('object_definitions as o', (join) =>
+        join.onRef('o.tenant_id', '=', 'f.tenant_id').onRef('o.id', '=', 'f.object_id'),
+      )
+      .select([
+        'o.id as object_id',
+        'o.api_name as object_api_name',
+        'o.label_ja as object_label_ja',
+        'o.label_en as object_label_en',
+        'f.api_name as field_api_name',
+        'f.label_ja as field_label_ja',
+        'f.label_en as field_label_en',
+        'f.type',
+      ])
+      .where('f.type', 'in', ['lookup', 'master_detail'])
+      .where(sql<string>`f.config ->> 'related_object_id'`, '=', objectId)
+      .orderBy('o.api_name')
+      .orderBy('f.api_name')
+      .execute();
+    return rows.map((r) => ({
+      objectId: r.object_id,
+      objectApiName: r.object_api_name,
+      objectLabelJa: r.object_label_ja,
+      objectLabelEn: r.object_label_en,
+      fieldApiName: r.field_api_name,
+      fieldLabelJa: r.field_label_ja,
+      fieldLabelEn: r.field_label_en,
+      type: r.type as ChildRelationship['type'],
+    }));
   }
 }
 

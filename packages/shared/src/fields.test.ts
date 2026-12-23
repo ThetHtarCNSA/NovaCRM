@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { joinFieldSettings, parseFieldConfig, splitFieldSettings } from './field-types';
 import {
+  changeFieldPermission,
   createFieldSchema,
+  defaultFieldPermissionFor,
   fieldOptionIssues,
   isValidDefaultValue,
   normalizeFieldApiName,
@@ -297,5 +299,51 @@ describe('joinFieldSettings', () => {
       const { columns, config } = splitFieldSettings(settings);
       expect(joinFieldSettings(type, columns, config)).toEqual(settings);
     }
+  });
+});
+
+describe('defaultFieldPermissionFor', () => {
+  const admin = { apiName: 'system_administrator', isAdmin: true };
+  const standard = { apiName: 'standard_user', isAdmin: false };
+  const readOnly = { apiName: 'read_only', isAdmin: false };
+  const custom = { apiName: 'sales', isAdmin: false };
+
+  it('admins and Standard User edit, Read Only reads, other profiles are hidden', () => {
+    expect(defaultFieldPermissionFor(admin, 'text')).toEqual({ visible: true, readOnly: false });
+    expect(defaultFieldPermissionFor(standard, 'text')).toEqual({ visible: true, readOnly: false });
+    expect(defaultFieldPermissionFor(readOnly, 'text')).toEqual({ visible: true, readOnly: true });
+    expect(defaultFieldPermissionFor(custom, 'text')).toEqual({ visible: false, readOnly: false });
+  });
+
+  it.each(['formula', 'roll_up_summary', 'auto_number'] as const)('%s is read-only', (type) => {
+    expect(defaultFieldPermissionFor(admin, type)).toEqual({ visible: true, readOnly: true });
+    expect(defaultFieldPermissionFor(standard, type)).toEqual({ visible: true, readOnly: true });
+  });
+});
+
+describe('changeFieldPermission', () => {
+  const editable = { visible: true, readOnly: false };
+
+  it('Read-Only implies Visible', () => {
+    expect(
+      changeFieldPermission({ visible: false, readOnly: false }, { readOnly: true }, 'text'),
+    ).toEqual({ visible: true, readOnly: true });
+  });
+
+  it('unticking Visible unticks Read-Only', () => {
+    expect(
+      changeFieldPermission({ visible: true, readOnly: true }, { visible: false }, 'text'),
+    ).toEqual({ visible: false, readOnly: false });
+  });
+
+  it('computed types stay read-only whatever is sent', () => {
+    expect(changeFieldPermission(editable, { readOnly: false }, 'formula')).toEqual({
+      visible: true,
+      readOnly: true,
+    });
+    expect(changeFieldPermission(editable, { visible: false }, 'auto_number')).toEqual({
+      visible: false,
+      readOnly: true,
+    });
   });
 });

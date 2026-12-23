@@ -5,12 +5,13 @@ import { useLocale, useTranslations } from 'next-intl';
 import { type KeyboardEvent, useMemo, useRef, useState } from 'react';
 import { Link, useRouter } from '@/i18n/navigation';
 import { SETUP_OBJECTS_PATH } from '@/lib/auth-paths';
+import { fieldPath, newFieldPath } from '@/lib/field-form';
 import { localizedLabel, localizedPlural } from '@/lib/labels';
 import { OBJECT_SETTING_GROUPS, OBJECT_TABS, type ObjectTab } from '@/lib/object-form';
 import { isLayoutChanged, type LayoutRow, layoutRowsFrom } from '@/lib/page-layout';
 import { useUnsavedChangesGuard } from '@/lib/use-unsaved-changes';
 import { cn } from '@/lib/utils';
-import { buttonClass, cardClass, tableClass } from '../styles';
+import { buttonClass, cardClass, primaryButtonClass, tableClass } from '../styles';
 import { type Status, StatusMessage } from '../status-message';
 import { DeleteObjectDialog } from './delete-object-dialog';
 import { LayoutEditor } from './layout-editor';
@@ -273,7 +274,7 @@ function DetailsTab({ object, onDelete }: { object: ObjectDetail; onDelete: () =
   );
 }
 
-/** 項目とリレーション tab: the object's fields (the New Field wizard comes in M3-F). */
+/** 項目とリレーション tab: the object's fields, each linking to its detail page; New Custom Field. */
 function FieldsTab({ object }: { object: ObjectDetail }) {
   const t = useTranslations('ObjectDetail');
   const tm = useTranslations('ObjectManager');
@@ -283,9 +284,14 @@ function FieldsTab({ object }: { object: ObjectDetail }) {
   );
   return (
     <>
-      <section className={`${cardClass} px-5 py-4`}>
-        <h2 className="m-0 text-base font-bold">{t('tabFields')}</h2>
-        <p className="mt-1 text-[13px] text-muted-foreground">{t('fieldsDescription')}</p>
+      <section className={`${cardClass} flex flex-wrap items-center gap-3 px-5 py-4`}>
+        <div className="min-w-0 flex-[1_1_300px]">
+          <h2 className="m-0 text-base font-bold">{t('tabFields')}</h2>
+          <p className="mt-1 mb-0 text-[13px] text-muted-foreground">{t('fieldsDescription')}</p>
+        </div>
+        <Link href={newFieldPath(object.apiName)} className={primaryButtonClass}>
+          + {t('newField')}
+        </Link>
       </section>
       <section className={`${cardClass} overflow-x-auto`}>
         <table className={`${tableClass} min-w-[680px]`} data-testid="fields-table">
@@ -302,7 +308,12 @@ function FieldsTab({ object }: { object: ObjectDetail }) {
             {fields.map((f) => (
               <tr key={f.id} data-testid={`field-row-${f.apiName}`}>
                 <th scope="row" className="font-semibold">
-                  {localizedLabel(f, locale)}
+                  <Link
+                    href={fieldPath(object.apiName, f.apiName)}
+                    className="text-primary hover:underline"
+                  >
+                    {localizedLabel(f, locale)}
+                  </Link>
                 </th>
                 <td className="font-mono">{f.apiName}</td>
                 <td>{getFieldType(f.type).label[locale === 'en' ? 'en' : 'ja']}</td>
