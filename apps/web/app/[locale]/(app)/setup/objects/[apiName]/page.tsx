@@ -8,7 +8,11 @@ import { requireAdmin } from '@/lib/require-admin';
 
 type Props = {
   params: Promise<{ locale: string; apiName: string }>;
-  searchParams: Promise<{ tab?: string | string[]; status?: string | string[] }>;
+  searchParams: Promise<{
+    tab?: string | string[];
+    status?: string | string[];
+    fieldDeleted?: string | string[];
+  }>;
 };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -24,10 +28,11 @@ export default async function ObjectPage({ params, searchParams }: Props) {
   setRequestLocale(locale);
   await requireAdmin(locale);
 
-  const [object, query, t] = await Promise.all([
+  const [object, query, t, tf] = await Promise.all([
     loadObject(apiName, locale),
     searchParams,
     getTranslations({ locale, namespace: 'ObjectForm' }),
+    getTranslations({ locale, namespace: 'FieldDetail' }),
   ]);
   const label = localizedLabel(object, locale);
   const status =
@@ -35,7 +40,9 @@ export default async function ObjectPage({ params, searchParams }: Props) {
       ? { kind: 'success' as const, text: t('created', { label }) }
       : query.status === 'saved'
         ? { kind: 'success' as const, text: t('saved', { label }) }
-        : null;
+        : typeof query.fieldDeleted === 'string'
+          ? { kind: 'success' as const, text: tf('deleted', { label: query.fieldDeleted }) }
+          : null;
 
   return (
     <ObjectDetailView

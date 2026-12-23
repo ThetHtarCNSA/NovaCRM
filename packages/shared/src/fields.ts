@@ -139,6 +139,44 @@ export const fieldPermissionsSchema = z
 
 export type FieldPermissionInput = z.output<typeof fieldPermissionsSchema>[number];
 
+/**
+ * The field-level security a profile gets on a field it has no row for yet
+ * (a new tenant, a new custom field), and what the wizard's step 3 starts with:
+ * admin profiles and Standard User: visible + editable · Read Only: visible +
+ * read-only · any other (admin-made) profile: hidden.
+ * Computed types (auto number, formula, roll-up) are read-only for everyone.
+ */
+export function defaultFieldPermissionFor(
+  profile: { apiName: string; isAdmin: boolean },
+  type: FieldTypeKey,
+): { visible: boolean; readOnly: boolean } {
+  const computed = FIELD_TYPES[type].readOnly;
+  if (profile.isAdmin || profile.apiName === 'standard_user') {
+    return { visible: true, readOnly: computed };
+  }
+  if (profile.apiName === 'read_only') return { visible: true, readOnly: true };
+  return { visible: false, readOnly: false };
+}
+
+/**
+ * Applies one change of the wizard's FLS table (step 3) with the same rules
+ * as the API: Read-Only implies Visible, unticking Visible unticks Read-Only,
+ * and computed types (formula, roll-up, auto number) are always read-only.
+ */
+export function changeFieldPermission(
+  current: { visible: boolean; readOnly: boolean },
+  change: { visible?: boolean; readOnly?: boolean },
+  type: FieldTypeKey,
+): { visible: boolean; readOnly: boolean } {
+  const computed = FIELD_TYPES[type].readOnly;
+  let visible = change.visible ?? current.visible;
+  let readOnly = change.readOnly ?? current.readOnly;
+  if (change.readOnly === true) visible = true;
+  if (change.visible === false) readOnly = false;
+  if (computed) readOnly = true;
+  return { visible, readOnly };
+}
+
 const settingsInput = z.record(z.string(), z.unknown());
 
 // --- Rules between options (no database needed) ----------------------------------------

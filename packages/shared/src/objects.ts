@@ -427,6 +427,22 @@ export interface PageLayoutSummary {
   items: { fieldId: string; fieldApiName: string; sortOrder: number }[];
 }
 
+/**
+ * A lookup or master-detail field of another object (or a self lookup) that
+ * points at this object. Master-detail children are the objects a roll-up
+ * summary on this object can summarize.
+ */
+export interface ChildRelationship {
+  objectId: string;
+  objectApiName: string;
+  objectLabelJa: string;
+  objectLabelEn: string;
+  fieldApiName: string;
+  fieldLabelJa: string;
+  fieldLabelEn: string;
+  type: 'lookup' | 'master_detail';
+}
+
 /** GET /metadata/objects/:apiName and the response of POST / PATCH. */
 export interface ObjectDetail extends ObjectSettings {
   id: string;
@@ -437,6 +453,8 @@ export interface ObjectDetail extends ObjectSettings {
   fields: FieldSummary[];
   /** The default page layout (every object has one). */
   layout: PageLayoutSummary | null;
+  /** Relationship fields pointing at this object, by child object and field API name. */
+  childRelationships: ChildRelationship[];
 }
 
 /** One entry of `details.referencedBy` in a 409 OBJECT_IN_USE error. */

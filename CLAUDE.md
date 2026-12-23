@@ -226,6 +226,12 @@ Screens: Login · Home dashboard · List (table + Kanban for Opportunity) · Rec
      display value of an auto number (date tokens in Asia/Tokyo): use it for record names.
      `useUnsavedChangesGuard()` (`apps/web/lib/use-unsaved-changes.ts`) asks before leaving a
      page with unsaved changes; reuse it for record forms.
+   - Note (from M3-F): the New Custom Field wizard and field pages are in
+     `apps/web/components/setup/fields/`; form ↔ API body helpers, type availability and
+     client-side checks (same zod schemas as the API) are in `apps/web/lib/field-form.ts`.
+     `ObjectDetail.childRelationships` lists the lookup / master-detail fields pointing at an
+     object (use it for related lists). The default FLS rule is `defaultFieldPermissionFor()`
+     in `packages/shared` (used by the API and the wizard).
    - Note (from M3-B): every API error has one shape,
      `{ code, message: { ja, en }, details }` (`ApiErrorBody` in `packages/shared`); invalid
      inputs are in `details.fields`. Keep it for the records API.

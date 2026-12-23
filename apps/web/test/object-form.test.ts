@@ -24,6 +24,7 @@ function detail(overrides: Partial<ObjectDetail> = {}): ObjectDetail {
     updatedAt: '2026-12-01T00:00:00.000Z',
     fields: [],
     layout: null,
+    childRelationships: [],
     labelJa: 'プロジェクト',
     labelEn: 'Project',
     pluralJa: 'プロジェクト',
