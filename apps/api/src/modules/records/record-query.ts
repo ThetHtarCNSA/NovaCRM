@@ -27,10 +27,19 @@ import type { RecordField } from './record-fields';
  *   f.<Field>.<op>=<value>   eq · contains · gte · lte (repeat for several)
  *
  * Only fields the caller can see may be sorted, searched or filtered.
- * Sorting casts by type (numeric, date, timestamptz, time, boolean), blanks
- * last in both directions, ties broken by id; the cursor is a keyset
- * (last sort value + id), so pages never skip or repeat rows.
+ * Sorting casts by type (numeric, date, timestamptz, time, boolean; text
+ * types use the ICU Japanese collation TEXT_SORT_COLLATION), blanks last in
+ * both directions, ties broken by id; the cursor is a keyset (last sort
+ * value + id), so pages never skip or repeat rows.
  */
+
+/**
+ * Collation of text sorts: ICU (built into PostgreSQL 17, also on Neon / RDS),
+ * so the order does not depend on the server's OS locale. Japanese rules:
+ * hiragana / katakana by reading order, Latin letters ignoring case.
+ */
+export const TEXT_SORT_COLLATION = 'ja-x-icu';
+const collate = sql.raw(`collate "${TEXT_SORT_COLLATION}"`);
 
 /** SQL type a sort / filter expression is compared as (a fixed list, never user text). */
 type SqlType = 'text' | 'numeric' | 'date' | 'timestamptz' | 'time' | 'boolean' | 'int';
@@ -54,8 +63,10 @@ interface Cursor {
 export interface ListQuery {
   limit: number;
   sort: SortSpec;
-  /** Conditions besides object / is_deleted (AND). */
+  /** Search and filter conditions besides object / is_deleted (AND); the count uses them too. */
   where: RawBuilder<boolean>[];
+  /** Rows after the `cursor` (null on the first page). */
+  after: RawBuilder<boolean> | null;
 }
 
 /** The stored text value of a field ("Name" is the records.name column). */
@@ -90,11 +101,11 @@ function typedExpr(field: RecordField): { expr: RawBuilder<unknown>; type: SqlTy
     case 'master_detail':
       // The related record's name.
       return {
-        expr: sql`(select rr.name from records rr where rr.id = (${text})::uuid and not rr.is_deleted)`,
+        expr: sql`(select rr.name from records rr where rr.id = (${text})::uuid and not rr.is_deleted) ${collate}`,
         type: 'text',
       };
     default:
-      return { expr: text, type: 'text' };
+      return { expr: sql`(${text}) ${collate}`, type: 'text' };
   }
 }
 
@@ -349,13 +360,14 @@ export function parseListQuery(
   }
 
   // cursor (needs the final sort)
+  let after: RawBuilder<boolean> | null = null;
   const cursorText = single(query.cursor);
   if (cursorText !== undefined && errors.length === 0) {
     const cursor = decodeCursor(cursorText, sort);
     if (!cursor) errors.push({ path: 'cursor', code: 'FIELD_INVALID_CURSOR' });
-    else where.push(afterCursor(sort, cursor));
+    else after = afterCursor(sort, cursor);
   }
 
   if (errors.length > 0) throw new AppError(400, 'VALIDATION_FAILED', {}, errors);
-  return { limit, sort, where };
+  return { limit, sort, where, after };
 }

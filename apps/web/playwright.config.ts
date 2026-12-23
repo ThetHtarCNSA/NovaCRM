@@ -12,6 +12,10 @@ const isCI = !!process.env.CI;
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
+  // Locally the tests share one `next dev` server, which compiles and renders
+  // on demand: more than 4 browsers at once make it slower, not faster
+  // (tests time out). CI keeps Playwright's default.
+  workers: isCI ? undefined : 4,
   forbidOnly: isCI,
   retries: isCI ? 2 : 0,
   reporter: isCI ? 'github' : 'list',

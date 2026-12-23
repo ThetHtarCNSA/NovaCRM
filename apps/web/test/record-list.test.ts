@@ -1,0 +1,144 @@
+import { describe, expect, it } from 'vitest';
+import {
+  apiListQuery,
+  type ListState,
+  listCell,
+  listHref,
+  MAX_CURSOR_HISTORY_CHARS,
+  nextPageState,
+  pageNumber,
+  parseListState,
+  previousPageState,
+  safeExternalUrl,
+  sortState,
+} from '../lib/record-list';
+
+const base: ListState = { q: '', sort: null, dir: 'desc', cursors: [], skip: 0 };
+
+describe('list state in the URL', () => {
+  it('parses defaults and ignores bad values', () => {
+    expect(parseListState({})).toEqual(base);
+    expect(
+      parseListState({ q: '  さくら ', sort: 'Amount', dir: 'up', c: 'abc~bad!~d-e_f', skip: '2' }),
+    ).toEqual({ q: 'さくら', sort: 'Amount', dir: 'asc', cursors: ['abc', 'd-e_f'], skip: 2 });
+    // skip without cursors means nothing.
+    expect(parseListState({ skip: '3' }).skip).toBe(0);
+  });
+
+  it('round-trips through the href', () => {
+    const state: ListState = { q: 'a&b', sort: 'Name', dir: 'desc', cursors: ['x', 'y'], skip: 1 };
+    const href = listHref('Account', state);
+    expect(href).toBe('/o/Account?q=a%26b&sort=Name&dir=desc&c=x%7Ey&skip=1');
+    const params = Object.fromEntries(new URL(href, 'http://h').searchParams);
+    expect(parseListState(params)).toEqual(state);
+    expect(listHref('Account', base)).toBe('/o/Account');
+  });
+
+  it('builds the API query of the current page', () => {
+    const state: ListState = { q: 'x', sort: 'Amount', dir: 'asc', cursors: ['c1', 'c2'], skip: 0 };
+    expect(apiListQuery(state, 'en', 50)).toBe(
+      'limit=50&locale=en&q=x&sort=Amount&dir=asc&cursor=c2',
+    );
+    expect(apiListQuery(base, 'ja', 50)).toBe('limit=50&locale=ja');
+  });
+});
+
+describe('cursor history (次へ / 前へ)', () => {
+  it('next pushes, previous pops, back to the first page', () => {
+    const p2 = nextPageState(base, 'c1');
+    const p3 = nextPageState(p2, 'c2');
+    expect(p3.cursors).toEqual(['c1', 'c2']);
+    expect(pageNumber(p3)).toBe(3);
+    expect(previousPageState(p3)).toEqual(p2);
+    expect(previousPageState(p2)).toEqual(base);
+    expect(previousPageState(base)).toBeNull();
+  });
+
+  it('keeps the URL short by dropping the oldest cursors', () => {
+    const long = 'a'.repeat(2500);
+    let state = base;
+    for (let i = 0; i < 4; i++) state = nextPageState(state, `${long}${i}`);
+    expect(state.cursors.join('~').length).toBeLessThanOrEqual(MAX_CURSOR_HISTORY_CHARS);
+    expect(state.skip).toBe(2);
+    expect(pageNumber(state)).toBe(5);
+    const p4 = previousPageState(state)!;
+    expect(pageNumber(p4)).toBe(4);
+    // The oldest page left: its previous cursor is gone, so 前へ goes to page 1.
+    expect(previousPageState(p4)).toMatchObject({ cursors: [], skip: 0 });
+  });
+
+  it('sorting starts again from the first page and flips direction', () => {
+    const paged = nextPageState({ ...base, q: 'x' }, 'c1');
+    expect(sortState(paged, 'Name')).toEqual({ ...base, q: 'x', sort: 'Name', dir: 'asc' });
+    const asc = sortState(base, 'Name');
+    expect(sortState(asc, 'Name').dir).toBe('desc');
+    expect(sortState(sortState(asc, 'Name'), 'Name').dir).toBe('asc');
+    expect(sortState(asc, 'Amount').dir).toBe('asc');
+  });
+});
+
+describe('list cells', () => {
+  const rec = (fields: Record<string, { value: unknown; display: string | null }>) => ({
+    id: 'r1',
+    name: 'Acme',
+    fields,
+  });
+  const field = (apiName: string, type: string, extra = {}) =>
+    ({ apiName, type, isNameField: false, relatedObject: null, ...extra }) as Parameters<
+      typeof listCell
+    >[2];
+
+  it('links the record name to the record', () => {
+    expect(
+      listCell('Account', rec({ Name: { value: 'Acme', display: 'Acme' } }), {
+        ...field('Name', 'text'),
+        isNameField: true,
+      }),
+    ).toEqual({ kind: 'record', text: 'Acme', href: '/o/Account/r1' });
+  });
+
+  it('links lookups only when the related object is readable', () => {
+    const value = { Acc: { value: 'a1', display: '株式会社A' } };
+    const related = { apiName: 'Account', labelJa: '取引先', labelEn: 'Account', readable: true };
+    expect(
+      listCell('Contact', rec(value), field('Acc', 'lookup', { relatedObject: related })),
+    ).toEqual({ kind: 'record', text: '株式会社A', href: '/o/Account/a1' });
+    expect(
+      listCell(
+        'Contact',
+        rec({ Acc: { value: 'a1', display: null } }),
+        field('Acc', 'lookup', { relatedObject: { ...related, readable: false } }),
+      ),
+    ).toEqual({ kind: 'empty' });
+  });
+
+  it('URL and email cells link outward; unsafe URLs stay text', () => {
+    expect(
+      listCell(
+        'X',
+        rec({ U: { value: 'example.co.jp', display: 'example.co.jp' } }),
+        field('U', 'url'),
+      ),
+    ).toEqual({ kind: 'external', text: 'example.co.jp', href: 'https://example.co.jp/' });
+    expect(
+      listCell(
+        'X',
+        rec({ U: { value: 'javascript:alert(1)', display: 'javascript:alert(1)' } }),
+        field('U', 'url'),
+      ),
+    ).toEqual({ kind: 'text', text: 'javascript:alert(1)' });
+    expect(
+      listCell('X', rec({ E: { value: 'a@b.jp', display: 'a@b.jp' } }), field('E', 'email')),
+    ).toEqual({ kind: 'external', text: 'a@b.jp', href: 'mailto:a@b.jp' });
+  });
+
+  it('blank values are empty', () => {
+    expect(listCell('X', rec({}), field('T', 'text'))).toEqual({ kind: 'empty' });
+  });
+
+  it('safeExternalUrl accepts http(s) only', () => {
+    expect(safeExternalUrl('http://a.jp/x')).toBe('http://a.jp/x');
+    expect(safeExternalUrl('data:text/html,x')).toBeNull();
+    expect(safeExternalUrl(42)).toBeNull();
+  });
+});

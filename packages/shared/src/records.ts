@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { DEFAULT_TIME_ZONE, FIELD_LIMITS, type FieldTypeKey } from './field-types';
 import { FIELD_META_LIMITS } from './fields';
+import type { ObjectPermissionFlags } from './permissions';
 
 /**
  * Record values (Milestone 4-B): validation and normalisation of one field
@@ -670,4 +671,97 @@ export interface RecordListResponse {
   records: RecordDetail[];
   /** Pass as `cursor` for the next page; null on the last page. */
   nextCursor: string | null;
+  /** Records matching the search and filters (all pages). */
+  totalCount: number;
+}
+
+// --- describe and navigation (Milestone 4-C) ---------------------------------------------
+
+/** The object a lookup / master-detail field points at, as the caller sees it. */
+export interface RecordRelatedObject {
+  apiName: string;
+  labelJa: string;
+  labelEn: string;
+  /** Whether the caller may open its records (read permission and deployment status). */
+  readable: boolean;
+}
+
+/**
+ * A field of GET /records/:object/describe: everything the list, form
+ * (M4-D) and detail page (M4-E) need. Only fields the caller can see.
+ */
+export interface RecordDescribeField extends RecordFieldMeta {
+  labelJa: string;
+  labelEn: string;
+  helpText: string | null;
+  /** The form must ask for a value (required, master-detail, record name typed by people). */
+  required: boolean;
+  /** The caller cannot change it (FLS read-only, computed type, auto-numbered record name). */
+  readOnly: boolean;
+  isNameField: boolean;
+  /** Stored default (see defaultFieldValue()). */
+  defaultValue: string | null;
+  visibleLines: number | null;
+  /** Position on the default page layout (0-based); null when not on it. */
+  layoutOrder: number | null;
+  /** Whether `?sort=<apiName>` is accepted. */
+  sortable: boolean;
+  relatedObject: RecordRelatedObject | null;
+}
+
+/** Response of GET /records/:object/describe. */
+export interface RecordObjectDescribe {
+  apiName: string;
+  labelJa: string;
+  labelEn: string;
+  pluralJa: string;
+  pluralEn: string;
+  isCustom: boolean;
+  color: string | null;
+  deploymentStatus: 'in_development' | 'deployed';
+  recordNameType: 'text' | 'auto_number';
+  /** The caller's object permissions. */
+  permissions: ObjectPermissionFlags;
+  /** Visible fields: those on the page layout in layout order, then the others in field order. */
+  fields: RecordDescribeField[];
+  /** api_names of the list view columns (see pickListColumns()). */
+  listColumns: string[];
+}
+
+/** A tab of the main navigation (GET /navigation/tabs). */
+export interface NavigationTab {
+  apiName: string;
+  labelJa: string;
+  labelEn: string;
+  pluralJa: string;
+  pluralEn: string;
+  color: string | null;
+  /** Shown to admins only, with an "In Development" badge. */
+  inDevelopment: boolean;
+}
+
+/** Number of list view columns. */
+export const LIST_VIEW_MAX_COLUMNS = 6;
+
+/** Types never shown as list columns (multi-line text, like the prototype). */
+const NON_LIST_COLUMN_TYPES: readonly FieldTypeKey[] = [
+  'text_area',
+  'long_text_area',
+  'rich_text_area',
+];
+
+/**
+ * List view columns: the record name first, then the next visible fields on
+ * the page layout in layout order (no multi-line text), LIST_VIEW_MAX_COLUMNS
+ * in all. `fields` must hold visible fields only.
+ */
+export function pickListColumns(
+  fields: readonly Pick<RecordDescribeField, 'apiName' | 'type' | 'isNameField' | 'layoutOrder'>[],
+): string[] {
+  const name = fields.find((f) => f.isNameField);
+  const others = fields
+    .filter((f) => !f.isNameField && f.layoutOrder !== null)
+    .filter((f) => !NON_LIST_COLUMN_TYPES.includes(f.type))
+    .sort((a, b) => a.layoutOrder! - b.layoutOrder!);
+  return [...(name ? [name] : []), ...others].slice(0, LIST_VIEW_MAX_COLUMNS).map((f) => f.apiName);
 }
