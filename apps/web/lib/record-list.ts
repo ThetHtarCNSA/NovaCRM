@@ -143,7 +143,9 @@ export type ListCell =
   | { kind: 'empty' }
   | { kind: 'text'; text: string }
   | { kind: 'record'; text: string; href: string }
-  | { kind: 'external'; text: string; href: string };
+  | { kind: 'external'; text: string; href: string }
+  /** A formula that could not be computed: "#Error!" and why (ja / en). */
+  | { kind: 'error'; text: string; message: { ja: string; en: string } };
 
 /** Only http(s) URLs become links (never javascript: or data:). */
 export function safeExternalUrl(value: unknown): string | null {
@@ -172,6 +174,7 @@ export function listCell(
       href: recordPath(objectApiName, record.id),
     };
   }
+  if (cell?.error) return { kind: 'error', text: text ?? '#Error!', message: cell.error.message };
   if (text === null || text === '') return { kind: 'empty' };
   if (field.relatedObject && typeof cell?.value === 'string') {
     return field.relatedObject.readable

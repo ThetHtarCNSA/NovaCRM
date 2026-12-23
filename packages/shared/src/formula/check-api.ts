@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { API_NAME_PATTERN, FORMULA_RETURN_TYPES } from '../field-types';
+import { API_NAME_PATTERN, FORMULA_RETURN_TYPES, type FieldTypeKey } from '../field-types';
 import type { FormulaError } from './errors';
 import type { FormulaType } from './types';
 
@@ -27,3 +27,24 @@ export type FormulaCheckInput = z.output<typeof formulaCheckSchema>;
  */
 export type FormulaCheckResponse =
   { ok: true; references: string[]; resultType: FormulaType } | { ok: false; error: FormulaError };
+
+/** One field in the Insert Field picker (GET /metadata/formula/fields/:objectApiName). */
+export interface FormulaPickerField {
+  apiName: string;
+  labelJa: string;
+  labelEn: string;
+  type: FieldTypeKey;
+  /** Formulas can use it (its type is allowed). */
+  usable: boolean;
+  /** Lookup / master-detail: the name to step into the parent (`Account__r`). */
+  relationshipName: string | null;
+  /** Lookup / master-detail: the parent object. */
+  relatedObject: { apiName: string; labelJa: string; labelEn: string } | null;
+}
+
+export interface FormulaPickerObject {
+  apiName: string;
+  labelJa: string;
+  labelEn: string;
+  fields: FormulaPickerField[];
+}

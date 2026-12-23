@@ -37,7 +37,7 @@ import {
   removeFieldValues,
 } from '../records/record-store';
 import { ensureDefaultLayout, grantDefaultFieldPermissions } from '../tenants/provision-tenant';
-import { checkObjectFormula, formulaFieldError } from './formula-metadata';
+import { checkObjectFormula, crossObjectFormulas, formulaFieldError } from './formula-metadata';
 import {
   defaultLayoutSummary,
   type FieldRow,
@@ -823,7 +823,11 @@ async function checkFormula(
   }
 }
 
-/** Formula and roll-up summary fields that use the field (409 FIELD_IN_USE when any). */
+/**
+ * Formula and roll-up summary fields that use the field (409 FIELD_IN_USE
+ * when any): formulas of the object, formulas of any object that reach it or
+ * go through it (lookup / master-detail) across relationships, roll-ups.
+ */
 async function fieldReferences(
   trx: Trx,
   object: ObjectRow,
@@ -859,6 +863,25 @@ async function fieldReferences(
     const references = extractFieldReferences(String(f.config.formula ?? ''));
     if (references.some((r) => r.toLowerCase() === name)) {
       out.push(ref(object, f, 'formula'));
+    }
+  }
+
+  // Formulas (of any object) that go through this field or read it across a
+  // relationship: Company__r.Name uses Company__c (and the parent's Name).
+  const listed = new Set(
+    formulas
+      .filter((f) =>
+        extractFieldReferences(String(f.config.formula ?? '')).some(
+          (r) => r.toLowerCase() === name,
+        ),
+      )
+      .map((f) => f.id),
+  );
+  for (const cross of await crossObjectFormulas(trx)) {
+    if (cross.field.id === field.id || listed.has(cross.field.id)) continue;
+    if (cross.fieldIds.has(field.id)) {
+      listed.add(cross.field.id);
+      out.push(ref(cross.object, cross.field, 'formula'));
     }
   }
 

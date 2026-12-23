@@ -40,6 +40,7 @@ import {
   recalculateForDetailChanges,
 } from '../rollups/rollup-engine';
 import { decryptFieldValue, encryptFieldValue } from './field-crypto';
+import { FormulaValues } from './formula-values';
 import { applyDelete, collectDeleteSet, lockDeleteSet, planDelete } from './record-delete';
 import { encodeCursor, parseListQuery } from './record-query';
 import { loadRecordFields, type RecordField } from './record-fields';
@@ -104,7 +105,9 @@ const isBlank = (v: unknown) => v === null || v === undefined;
  * Roll-up summaries of the masters are recalculated in the same
  * transaction after every create, update (aggregated value or master
  * changed) and delete (cascades included) of a detail (rollup-engine.ts).
- * Formula values and field history come later in Milestone 5.
+ * Formula fields are computed when records are read (formula-values.ts):
+ * parent records of cross-object formulas are loaded in batches.
+ * Field history comes later in Milestone 5.
  */
 @Injectable()
 export class RecordsService {
@@ -878,13 +881,20 @@ export class RecordsService {
       };
     };
 
+    const formulas = await FormulaValues.prepare(
+      scope.trx,
+      scope.object,
+      visible.filter((f) => f.type === 'formula'),
+    );
+    await formulas?.loadParents(scope.trx, rows);
+
     const display = { locale: scope.locale, timeZone: scope.timeZone };
     return rows.map((row) => {
       const fields: Record<string, RecordFieldValue> = {};
       for (const f of visible) {
         const stored = f.isNameField ? row.name : (row.data[f.apiName] ?? null);
         if (f.type === 'formula') {
-          fields[f.apiName] = { value: null, display: null }; // Milestone 5
+          fields[f.apiName] = formulas?.value(row, f, display) ?? { value: null, display: null };
         } else if (f.type === 'encrypted_text') {
           const plain = this.decrypt(scope, f, stored);
           const shown =

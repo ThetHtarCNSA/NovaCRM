@@ -1,14 +1,16 @@
 import type { BinaryExpression, FormulaNode } from './ast';
-import { findFormulaPath, type FormulaGraph, formulaDependencyGraph } from './cycle';
 import { fail, type FormulaError, FormulaFailure } from './errors';
+import { FieldPathResolver, type FormulaFieldRef } from './field-paths';
 import type { FormulaFunctionName } from './function-names';
 import { FUNCTION_SIGNATURES } from './functions';
 import { parseFormula } from './parser';
 import { codePointLength } from './tokenizer';
 import {
   fieldTypeLabel,
+  FORMULA_MAX_RELATIONSHIP_DEPTH,
   type FormulaFieldMeta,
   type FormulaReturnType,
+  type FormulaSchema,
   type FormulaType,
   formulaTypeLabel,
   formulaTypeListLabel,
@@ -25,6 +27,12 @@ import {
 export interface CheckFormulaOptions {
   /** Fields of the object (formula fields with their formula settings). */
   fields: readonly FormulaFieldMeta[];
+  /** API name of the object (needed for cross-object references and cycles through them). */
+  objectApiName?: string;
+  /** Fields of the related objects, for references like `Account__r.Name`. */
+  schema?: FormulaSchema;
+  /** Shared between checks of one request (keeps resolved metadata). */
+  resolver?: FieldPathResolver;
   /** When given, the formula's result must fit this return type. */
   returnType?: FormulaReturnType;
   /**
@@ -37,7 +45,10 @@ export interface CheckFormulaOptions {
 
 export interface CheckedFormula {
   ast: FormulaNode;
-  /** Referenced fields: API names as defined in the metadata, once each, in order. */
+  /**
+   * Referenced fields: API names as defined in the metadata, once each, in
+   * order; cross-object references as paths (`Account__r.Name`).
+   */
   references: string[];
   /** Type of the formula's result. */
   resultType: FormulaType;
@@ -56,12 +67,14 @@ const len = (node: FormulaNode) => node.end - node.start;
 class TypeChecker {
   readonly types = new Map<FormulaNode, FormulaType>();
   readonly references: string[] = [];
-  private readonly fieldsByName = new Map<string, FormulaFieldMeta>();
+  private readonly resolver: FieldPathResolver;
+  private readonly object: string;
   private readonly self: string | undefined;
-  private graph: FormulaGraph | undefined;
 
   constructor(private readonly options: CheckFormulaOptions) {
-    for (const f of options.fields) this.fieldsByName.set(f.apiName.toLowerCase(), f);
+    this.object = options.objectApiName ?? options.resolver?.baseObject ?? '';
+    this.resolver =
+      options.resolver ?? new FieldPathResolver(this.object, options.fields, options.schema);
     this.self = options.selfApiName?.toLowerCase();
   }
 
@@ -101,39 +114,47 @@ class TypeChecker {
   }
 
   private field(node: FormulaNode & { kind: 'field' }, picklistAllowed: boolean): FormulaType {
-    const key = node.name.toLowerCase();
-    if (key === this.self) this.circular(node, [key, key]);
-    const field = this.fieldsByName.get(key);
-    if (!field) fail('FORMULA_UNKNOWN_FIELD', node.start, len(node), { name: node.name });
-    if (!this.references.includes(field.apiName)) this.references.push(field.apiName);
+    const selfName = this.options.selfApiName;
+    if (selfName !== undefined && node.name.toLowerCase() === this.self) {
+      this.circular(node, selfName, [selfName, selfName]);
+    }
+    const resolved = this.resolver.resolve(this.object, node.name);
+    if ('error' in resolved) fail(resolved.error, node.start, len(node), resolved.params);
+    const { field, canonical, relationships } = resolved;
+    if (!this.references.includes(canonical)) this.references.push(canonical);
 
     const type = formulaTypeOfField(field);
     if (type === null) {
       fail('FORMULA_FIELD_NOT_ALLOWED', node.start, len(node), {
-        name: field.apiName,
+        name: canonical,
         type: fieldTypeLabel(field.type),
       });
     }
     if (type === 'picklist' && !picklistAllowed) {
-      fail('FORMULA_PICKLIST_NOT_ALLOWED', node.start, len(node), { name: field.apiName });
+      fail('FORMULA_PICKLIST_NOT_ALLOWED', node.start, len(node), { name: canonical });
     }
-    if (field.type === 'formula' && this.self !== undefined) {
-      this.graph ??= formulaDependencyGraph(this.options.fields, this.self);
-      const path = findFormulaPath(this.graph, key, this.self);
-      if (path) this.circular(node, [this.self, ...path]);
+    if (field.type === 'formula' && selfName !== undefined) {
+      const from: FormulaFieldRef = { objectApiName: resolved.objectApiName, field };
+      const path = this.resolver.findPath(from, this.object, selfName);
+      if (path) {
+        const names = path.map((p) => this.resolver.displayName(p.objectApiName, p.field.apiName));
+        this.circular(node, canonical, [selfName, ...names.slice(0, -1), selfName]);
+      }
+    }
+    const depth =
+      relationships.length +
+      (field.type === 'formula' ? this.resolver.formulaDepth(resolved.objectApiName, field) : 0);
+    if (depth > FORMULA_MAX_RELATIONSHIP_DEPTH) {
+      fail('FORMULA_RELATIONSHIP_TOO_DEEP', node.start, len(node), {
+        name: canonical,
+        max: FORMULA_MAX_RELATIONSHIP_DEPTH,
+      });
     }
     return type;
   }
 
-  private circular(node: FormulaNode & { kind: 'field' }, path: string[]): never {
-    const display = (name: string) =>
-      name === this.self
-        ? (this.options.selfApiName ?? name)
-        : (this.fieldsByName.get(name)?.apiName ?? name);
-    fail('FORMULA_CIRCULAR_REFERENCE', node.start, len(node), {
-      name: display(node.name.toLowerCase()),
-      path: path.map(display).join(' → '),
-    });
+  private circular(node: FormulaNode & { kind: 'field' }, name: string, path: string[]): never {
+    fail('FORMULA_CIRCULAR_REFERENCE', node.start, len(node), { name, path: path.join(' → ') });
   }
 
   private binary(node: BinaryExpression): FormulaType {

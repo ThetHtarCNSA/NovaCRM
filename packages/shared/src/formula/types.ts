@@ -27,6 +27,46 @@ export interface FormulaFieldMeta {
   blankHandling?: BlankHandling;
   /** Number / currency / percent fields and numeric formulas. */
   decimalPlaces?: number | null;
+  /** Lookup / master-detail: API name of the related (parent) object. */
+  relatedObject?: string;
+  /** field_definitions.id, when the caller knows it (the API: FIELD_IN_USE checks). */
+  id?: string;
+}
+
+/**
+ * Field metadata of other objects, for cross-object references such as
+ * `Account__r.Owner__r.Name`. The API loads the objects a formula can reach
+ * before checking or evaluating it.
+ */
+export interface FormulaSchema {
+  /** Fields of the object (API name, matched ignoring case); undefined when unknown. */
+  fieldsOf(objectApiName: string): readonly FormulaFieldMeta[] | undefined;
+}
+
+/** Relationship levels a formula can span, through other formula fields included (Salesforce: 10). */
+export const FORMULA_MAX_RELATIONSHIP_DEPTH = 5;
+
+/**
+ * The name used in formulas to step into the parent record of a lookup /
+ * master-detail field: custom `Account__c` → `Account__r`; a standard field
+ * (no `__c`, e.g. Contact's `Account`) keeps its API name. Null for other types.
+ */
+export function relationshipNameOf(
+  field: Pick<FormulaFieldMeta, 'apiName' | 'type'>,
+): string | null {
+  if (field.type !== 'lookup' && field.type !== 'master_detail') return null;
+  const name = field.apiName;
+  return name.slice(-3).toLowerCase() === '__c' ? `${name.slice(0, -3)}__r` : name;
+}
+
+/** Splits a field reference into its parts: `Account__r.Name` → ['Account__r', 'Name']. */
+export function referencePath(reference: string): string[] {
+  return reference.split('.');
+}
+
+/** Whether a field reference crosses a relationship (`Account__r.Name`). */
+export function isCrossObjectReference(reference: string): boolean {
+  return reference.includes('.');
 }
 
 /** Field types a formula cannot use (Salesforce does not allow them either). */

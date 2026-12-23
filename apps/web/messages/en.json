@@ -378,7 +378,10 @@
       "defaultValueInvalid": "Not a valid value for this type.",
       "lookupRequiredRestrict": "A required lookup must use \"Don't allow deletion\".",
       "invalid": "Invalid value."
-    }
+    },
+    "stepInto": "{object} > ({name})",
+    "insertFieldPath": "Related object path of the field to insert",
+    "crossObjectWarning": "Fields used in this formula are visible to everyone who can see this formula field."
   },
   "FieldDetail": {
     "pageLabel": "Custom Field Definition Detail",
@@ -451,7 +454,8 @@
     "deleteCleared": "The lookup on these records will be cleared: {items}",
     "deleteBlocked": "This record cannot be deleted because these records refer to it: {items}",
     "invalidState": "The list settings were not valid, so the first page is shown.",
-    "saved": "\"{name}\" was saved"
+    "saved": "\"{name}\" was saved",
+    "formulaNotSortable": "Formula fields can't be sorted or filtered"
   },
   "RecordPage": {
     "backToList": "Back to {plural}",

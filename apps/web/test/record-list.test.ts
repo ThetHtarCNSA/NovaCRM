@@ -78,7 +78,16 @@ describe('cursor history (次へ / 前へ)', () => {
 });
 
 describe('list cells', () => {
-  const rec = (fields: Record<string, { value: unknown; display: string | null }>) => ({
+  const rec = (
+    fields: Record<
+      string,
+      {
+        value: unknown;
+        display: string | null;
+        error?: { code: string; message: { ja: string; en: string } };
+      }
+    >,
+  ) => ({
     id: 'r1',
     name: 'Acme',
     fields,
@@ -140,5 +149,42 @@ describe('list cells', () => {
     expect(safeExternalUrl('http://a.jp/x')).toBe('http://a.jp/x');
     expect(safeExternalUrl('data:text/html,x')).toBeNull();
     expect(safeExternalUrl(42)).toBeNull();
+  });
+});
+
+describe('formula cells (Milestone 5-C)', () => {
+  const field = {
+    apiName: 'F__c',
+    type: 'formula',
+    isNameField: false,
+    relatedObject: null,
+  } as Parameters<typeof listCell>[2];
+
+  it('show the value like any text, and #Error! with the reason', () => {
+    expect(
+      listCell(
+        'X',
+        { id: 'r', name: 'n', fields: { F__c: { value: '10', display: '¥10' } } },
+        field,
+      ),
+    ).toEqual({ kind: 'text', text: '¥10' });
+    const message = { ja: '0 で除算しています。', en: 'Division by zero.' };
+    expect(
+      listCell(
+        'X',
+        {
+          id: 'r',
+          name: 'n',
+          fields: {
+            F__c: {
+              value: null,
+              display: '#Error!',
+              error: { code: 'FORMULA_DIVIDE_BY_ZERO', message },
+            },
+          },
+        },
+        field,
+      ),
+    ).toEqual({ kind: 'error', text: '#Error!', message });
   });
 });

@@ -21,6 +21,7 @@ import { AppError, type FieldError } from '../../common/app-error';
 import type { Database } from '../../database/database';
 import { TenantDbService } from '../../database/tenant-db.service';
 import { PermissionService } from '../permissions/permission.service';
+import { crossObjectFormulas } from './formula-metadata';
 import {
   ensureDefaultLayout,
   grantDefaultFieldPermissions,
@@ -263,7 +264,8 @@ export class ObjectsService {
   /**
    * Deletes a custom object with its fields, layouts and permissions
    * (cascade). Refused (409) for standard objects and while lookup /
-   * master-detail (or roll-up summary) fields on other objects point at it.
+   * master-detail (or roll-up summary) fields on other objects point at it,
+   * or formulas of other objects read its records (`Company__r.Name`).
    *
    * The object row is locked FOR UPDATE: code that adds a field pointing at
    * an object must lock that object row (FOR SHARE) too, so a new reference
@@ -335,7 +337,7 @@ export class ObjectsService {
       .orderBy('o.api_name')
       .orderBy('f.api_name')
       .execute();
-    return rows.map((r) => ({
+    const out: ObjectReference[] = rows.map((r) => ({
       objectApiName: r.object_api_name,
       objectLabelJa: r.object_label_ja,
       objectLabelEn: r.object_label_en,
@@ -344,6 +346,20 @@ export class ObjectsService {
       fieldLabelEn: r.field_label_en,
       type: r.type as ObjectReference['type'],
     }));
+    // Formulas of other objects that read this object's records (Company__r.Name).
+    for (const cross of await crossObjectFormulas(trx)) {
+      if (cross.object.id === objectId || !cross.objectIds.has(objectId)) continue;
+      out.push({
+        objectApiName: cross.object.api_name,
+        objectLabelJa: cross.object.label_ja,
+        objectLabelEn: cross.object.label_en,
+        fieldApiName: cross.field.api_name,
+        fieldLabelJa: cross.field.label_ja,
+        fieldLabelEn: cross.field.label_en,
+        type: 'formula',
+      });
+    }
+    return out;
   }
 
   /**

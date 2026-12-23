@@ -339,7 +339,9 @@ describe('field types', () => {
     expect(f.Multi__c).toEqual({ value: ['X', 'Z'], display: 'X; Z' });
     expect(f.Secret__c).toEqual({ value: '4111111111111111', display: '4111111111111111' });
     expect(f.Seq__c?.value).toMatch(/^S-\d{3}$/);
-    expect(f.Calc__c).toEqual({ value: null, display: null }); // Milestone 5
+    // Formula (M5-C): computed with JS numbers (~15 significant digits), so
+    // 9999999999999999.99 * 2 is rounded; 18-digit precision is backlog (b).
+    expect(f.Calc__c).toEqual({ value: '20000000000000000', display: '20,000,000,000,000,000.00' });
     expect(f.Acc__c).toEqual({ value: accountId, display: '参照先' });
 
     // Storage: decimals as strings, the secret encrypted.
