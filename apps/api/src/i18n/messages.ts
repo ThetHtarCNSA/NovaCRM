@@ -38,6 +38,11 @@ const ja = {
     '標準項目で変更できるのは表示ラベル、説明、ヘルプテキスト、履歴管理、項目レベルセキュリティ、ページレイアウトのみです。',
   FIELD_IN_USE: '他の数式または積み上げ集計項目がこの項目を使用しているため、削除できません。',
   FIELD_TYPE_DISABLED: 'このデータ型は使用できません（外部オブジェクトが必要です）。',
+  FIELD_DUPLICATE_VALUES:
+    '既存のレコードに重複した値があるため、一意または外部 ID に設定できません。重複を解消してから再試行してください。',
+  FIELD_LENGTH_BELOW_DATA:
+    '既存のレコードに{max}文字の値があるため、文字数を{max}より小さくできません。',
+  RECORD_DUPLICATE_VALUE: '項目「{field}」に同じ値を持つレコードが既に存在します。',
   INTERNAL_ERROR: 'サーバーエラーが発生しました。しばらくしてから再試行してください。',
   // Field-level validation errors
   FIELD_REQUIRED: '必須項目です。',
@@ -102,6 +107,11 @@ const en: Record<MessageKey, string> = {
     'On a standard field, only the labels, description, help text, history tracking, field-level security and page layout can be changed.',
   FIELD_IN_USE: 'This field cannot be deleted because a formula or roll-up summary field uses it.',
   FIELD_TYPE_DISABLED: 'This data type is not available (requires an external object).',
+  FIELD_DUPLICATE_VALUES:
+    'Existing records hold duplicate values, so this field cannot be made unique or an external ID. Remove the duplicates and try again.',
+  FIELD_LENGTH_BELOW_DATA:
+    'An existing record has a value of {max} characters, so the length cannot be less than {max}.',
+  RECORD_DUPLICATE_VALUE: 'A record with the same value in the field "{field}" already exists.',
   INTERNAL_ERROR: 'A server error occurred. Please try again later.',
   FIELD_REQUIRED: 'This field is required.',
   FIELD_INVALID_EMAIL: 'Enter a valid email address.',

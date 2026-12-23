@@ -26,6 +26,12 @@ import { toFieldErrors } from '../../common/zod-validation.pipe';
 import type { Database } from '../../database/database';
 import { TenantDbService } from '../../database/tenant-db.service';
 import { PermissionService } from '../permissions/permission.service';
+import { generateForExistingRecords } from '../records/auto-number';
+import {
+  longestStoredValue,
+  RECORD_UNIQUE_INDEX_PREFIX,
+  removeFieldValues,
+} from '../records/record-store';
 import { ensureDefaultLayout, grantDefaultFieldPermissions } from '../tenants/provision-tenant';
 import { checkObjectFormula, formulaFieldError } from './formula-metadata';
 import {
@@ -54,11 +60,51 @@ const MAX_MASTER_DETAIL_LEVELS = 3;
 /** Settings that never change after creation (the relationship's target). */
 const IMMUTABLE_SETTINGS = ['related_object_id', 'summarized_object_id'] as const;
 
+/**
+ * Types whose `length` is a number of characters. Shrinking it below a
+ * stored value is refused. (Encrypted text is stored encrypted: checked
+ * when encryption at rest is added.)
+ */
+const CHARACTER_LENGTH_TYPES: readonly FieldTypeKey[] = [
+  'text',
+  'long_text_area',
+  'rich_text_area',
+];
+
 type Trx = Transaction<Database>;
 
 /** 400 VALIDATION_FAILED with the given field errors. */
 function invalid(errors: FieldError[], details: Record<string, unknown> = {}): AppError {
   return new AppError(400, 'VALIDATION_FAILED', {}, errors, details);
+}
+
+/**
+ * 409 FIELD_DUPLICATE_VALUES when making a field Unique / External ID failed
+ * because records already hold duplicate values (raised by the trigger of
+ * migration 0008 with the duplicated values as JSON detail); null otherwise.
+ */
+function duplicateValuesError(error: unknown): AppError | null {
+  const e = error as { code?: unknown; constraint?: unknown; detail?: unknown } | null;
+  if (
+    e?.code !== '23505' ||
+    typeof e.constraint !== 'string' ||
+    !e.constraint.startsWith(RECORD_UNIQUE_INDEX_PREFIX)
+  ) {
+    return null;
+  }
+  let values: unknown;
+  try {
+    values = typeof e.detail === 'string' ? JSON.parse(e.detail) : [];
+  } catch {
+    values = [];
+  }
+  return new AppError(
+    409,
+    'FIELD_DUPLICATE_VALUES',
+    {},
+    [{ path: 'settings.unique', code: 'FIELD_DUPLICATE' }],
+    { values },
+  );
 }
 
 /**
@@ -139,12 +185,22 @@ export class FieldsService {
           sort_order: (last?.max ?? 0) + 10,
           in_layout: input.addToLayout,
           config: JSON.stringify(config),
+          auto_number_next:
+            input.type === 'auto_number' ? String(settings.starting_number ?? 1) : null,
         })
         .returningAll()
         .executeTakeFirstOrThrow();
     } catch (error) {
       if (isUniqueViolation(error, API_NAME_INDEXES)) throw apiNameTaken();
-      throw error;
+      throw duplicateValuesError(error) ?? error;
+    }
+
+    if (field.type === 'auto_number' && settings.generate_for_existing === true) {
+      await generateForExistingRecords(trx, {
+        id: field.id,
+        objectId: object.id,
+        apiName: field.api_name,
+      });
     }
 
     if (PICKLIST_FIELD_TYPES.includes(field.type)) {
@@ -258,6 +314,27 @@ export class FieldsService {
       });
     }
 
+    // Shrinking the length below a stored value would cut data: refused.
+    // (The object row is locked FOR UPDATE, so no record changes meanwhile.)
+    const newLength = settings.length;
+    if (
+      CHARACTER_LENGTH_TYPES.includes(field.type) &&
+      typeof newLength === 'number' &&
+      field.length !== null &&
+      newLength < field.length
+    ) {
+      const longest = await longestStoredValue(trx, object.id, field.api_name);
+      if (longest > newLength) {
+        throw new AppError(
+          409,
+          'FIELD_LENGTH_BELOW_DATA',
+          { max: longest },
+          [{ path: 'settings.length', code: 'FIELD_LENGTH_BELOW_DATA', params: { max: longest } }],
+          { maxStoredLength: longest },
+        );
+      }
+    }
+
     const set: Record<string, unknown> = {};
     if (input.labelJa !== undefined) set.label_ja = input.labelJa;
     if (input.labelEn !== undefined) set.label_en = input.labelEn;
@@ -269,9 +346,21 @@ export class FieldsService {
     if (input.settings !== undefined) {
       const { columns, config } = splitFieldSettings(settings);
       Object.assign(set, columns, { config: JSON.stringify(config) });
+      // A new starting number restarts the counter (like the record name's).
+      if (
+        field.type === 'auto_number' &&
+        input.settings.starting_number !== undefined &&
+        settings.starting_number !== current.starting_number
+      ) {
+        set.auto_number_next = String(settings.starting_number);
+      }
     }
     if (Object.keys(set).length > 0) {
-      await trx.updateTable('field_definitions').set(set).where('id', '=', field.id).execute();
+      try {
+        await trx.updateTable('field_definitions').set(set).where('id', '=', field.id).execute();
+      } catch (error) {
+        throw duplicateValuesError(error) ?? error;
+      }
     }
 
     if (
@@ -291,7 +380,7 @@ export class FieldsService {
 
   /**
    * Deletes a custom field with its picklist values, layout items and
-   * field-level security (cascade). Refused (409) for standard fields and
+   * field-level security (cascade), and removes its values from records. Refused (409) for standard fields and
    * the record-name field, and while a formula or roll-up summary uses it.
    */
   async remove(objectApiName: string, fieldApiName: string): Promise<void> {
@@ -306,7 +395,9 @@ export class FieldsService {
     if (referencedBy.length > 0) {
       throw new AppError(409, 'FIELD_IN_USE', {}, [], { referencedBy });
     }
+    // The trigger of migration 0008 drops the field's unique index with it.
     await trx.deleteFrom('field_definitions').where('id', '=', field.id).execute();
+    await removeFieldValues(trx, object.id, field.api_name);
   }
 
   /**

@@ -202,12 +202,24 @@ Screens: Login · Home dashboard · List (table + Kanban for Opportunity) · Rec
    - TODO (from M3-C): **inactive picklist values** (`picklist_values.is_active = false`, set when
      an admin removes a value) must not be offered on new records but must still display on
      existing records. Re-adding a value with the same api_name (trim, any case) reactivates the row.
-   - TODO (from M3-C): **shrinking a field's `length`** below the longest stored value must be
-     refused once records exist; today `PATCH .../fields/:fieldApiName` allows any length within
-     the type limits.
-   - TODO (from M3-C): create the **partial unique expression index on `records.data`** for fields
-     marked Unique / External ID (§5.3) when the `records` table is added, and keep it in step with
-     field create / PATCH / DELETE.
+   - Note (from M4-A): the `records` table exists (migration `0008_records.ts`). Low-level writes
+     are in `apps/api/src/modules/records/record-store.ts`: `insertRecords()` locks the object row
+     `FOR KEY SHARE`, generates the record name (Auto Number) and every custom `auto_number` field
+     (`auto-number.ts`, counters taken with `UPDATE ... RETURNING`, so parallel creates never share
+     a number) and maps a unique-index violation to 409 `RECORD_DUPLICATE_VALUE`. RecordsService
+     must build on it (permissions, FLS and validation by type are its job). Record **updates**
+     must also lock the object row `FOR KEY SHARE` (never `FOR SHARE`: two creates would deadlock
+     on the counter), so field changes (which lock it `FOR UPDATE`) wait for them. There is no
+     `updated_at` trigger on `records`: RecordsService sets `updated_at` / `updated_by`.
+   - Note (from M4-A): Unique / External ID indexes (`records_uq_<field id hex>`) are created and
+     dropped by the trigger `field_definitions_sync_unique_index` (also on cascade deletes); when
+     stored values are already duplicated, the field API answers 409 `FIELD_DUPLICATE_VALUES`.
+     Deleted records (`is_deleted`) and blank values never count as duplicates. Deleting a field
+     removes its key from `records.data`; shrinking the `length` of text / long / rich text below
+     a stored value answers 409 `FIELD_LENGTH_BELOW_DATA`.
+   - TODO (from M4-A): `encrypted_text` length shrink is not checked yet (values are stored
+     encrypted); check it when encryption at rest is added. Changing an object's or field's
+     **starting number** while records exist can produce numbers that were already used.
    - Note (from M3-D): the formula engine is in `packages/shared/src/formula/`
      (`checkFormula()` = full check, `evaluateFormula()` / `evaluateCheckedFormula()` = value for a
      record). Use the evaluator for formula fields of records; build `FormulaFieldMeta` with
