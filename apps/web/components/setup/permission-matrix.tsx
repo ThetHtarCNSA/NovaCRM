@@ -7,7 +7,6 @@ import {
   type ProfileObjectPermissions,
   type ProfileSummary,
   setObjectPermission,
-  type UpdateObjectPermissionsInput,
 } from '@novacrm/shared';
 import { useLocale, useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
@@ -21,6 +20,7 @@ import {
 } from '@/components/ui/select';
 import { apiRequest } from '@/lib/api-error';
 import { localizedLabel, localizedPlural } from '@/lib/labels';
+import { changedPermissionRows } from '@/lib/object-permissions';
 import { StatusMessage, type Status } from './status-message';
 import {
   cardClass,
@@ -99,15 +99,8 @@ export function PermissionMatrix({ profiles, initial }: Props) {
     if (!saved || !dirty) return;
     setSaving(true);
     setStatus(null);
-    const body: UpdateObjectPermissionsInput = {
-      permissions: rows.map(({ objectId, read, create, edit, delete: del }) => ({
-        objectId,
-        read,
-        create,
-        edit,
-        delete: del,
-      })),
-    };
+    // Only the changed rows: objects deleted meanwhile do not fail the save.
+    const body = changedPermissionRows(saved.permissions, rows);
     const result = await apiRequest<ProfileObjectPermissions>(
       'PUT',
       `/profiles/${saved.profile.id}/object-permissions`,
