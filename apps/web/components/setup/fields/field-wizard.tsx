@@ -23,6 +23,7 @@ import {
   type FieldFormValues,
   formKeyOfPath,
   isFieldFormChanged,
+  lookupClearAllowed,
   mustBeInLayout,
   newFieldPath,
   setPermission,
@@ -115,6 +116,8 @@ export function FieldWizard({
       if (key === 'labelEn' && !apiNameTouched) next.apiName = suggestFieldApiName(String(value));
       if (key === 'unique' && value === false) next.caseSensitive = false;
       if (key === 'required' && value === true) next.addToLayout = true;
+      // A required lookup can only restrict the delete of the related record.
+      if (!lookupClearAllowed(next)) next.onDelete = 'restrict';
       if (key === 'summarizedObjectId') next.fieldToAggregate = '';
       return next;
     });

@@ -1,10 +1,14 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import {
+  type RecordDeletePreview,
+  type RecordDeleteResult,
   type RecordDetail,
   type RecordListResponse,
   type RecordObjectDescribe,
   type RecordWriteInput,
   recordWriteSchema,
+  type RelatedListPage,
+  type RelatedListsResponse,
 } from '@novacrm/shared';
 import { IdParamPipe } from '../../common/id-param.pipe';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
@@ -42,6 +46,37 @@ export class RecordsController {
     return this.records.get(objectApiName, id, locale);
   }
 
+  /** Related lists: count + first rows of every child relationship. */
+  @Get(':id/related')
+  related(
+    @Param('objectApiName') objectApiName: string,
+    @Param('id', IdParamPipe) id: string,
+    @Query('locale') locale?: string,
+  ): Promise<RelatedListsResponse> {
+    return this.records.related(objectApiName, id, locale);
+  }
+
+  /** "View All" of one related list (list query parameters: see record-query.ts). */
+  @Get(':id/related/:childObject/:childField')
+  relatedList(
+    @Param('objectApiName') objectApiName: string,
+    @Param('id', IdParamPipe) id: string,
+    @Param('childObject') childObject: string,
+    @Param('childField') childField: string,
+    @Query() query: Record<string, unknown>,
+  ): Promise<RelatedListPage> {
+    return this.records.relatedList(objectApiName, id, childObject, childField, query);
+  }
+
+  /** What a delete would do (cascade, cleared and blocking lookups), for the confirmation dialog. */
+  @Get(':id/delete-preview')
+  deletePreview(
+    @Param('objectApiName') objectApiName: string,
+    @Param('id', IdParamPipe) id: string,
+  ): Promise<RecordDeletePreview> {
+    return this.records.deletePreview(objectApiName, id);
+  }
+
   @Post()
   create(
     @Param('objectApiName') objectApiName: string,
@@ -61,12 +96,12 @@ export class RecordsController {
     return this.records.update(objectApiName, id, body, locale);
   }
 
+  /** 200 with what was deleted (details too) and cleared; 409 when a lookup restricts it. */
   @Delete(':id')
-  @HttpCode(204)
   remove(
     @Param('objectApiName') objectApiName: string,
     @Param('id', IdParamPipe) id: string,
-  ): Promise<void> {
+  ): Promise<RecordDeleteResult> {
     return this.records.remove(objectApiName, id);
   }
 }

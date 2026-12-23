@@ -27,6 +27,7 @@ import {
   hasOption,
   insertableFields,
   masterDetailChildren,
+  lookupClearAllowed,
   offersTrackHistory,
   type RollUpChild,
 } from '@/lib/field-form';
@@ -447,9 +448,15 @@ export function DetailsStep({
           onChange={(v) => set('onDelete', v)}
           disabled={locked}
           options={[
-            { value: 'clear', label: t('onDeleteClear') },
+            {
+              value: 'clear',
+              label: t('onDeleteClear'),
+              disabled: !lookupClearAllowed(form),
+            },
             { value: 'restrict', label: t('onDeleteRestrict') },
           ]}
+          hint={lookupClearAllowed(form) ? undefined : t('onDeleteRequiredHint')}
+          error={errors.onDelete}
         />
       )}
 

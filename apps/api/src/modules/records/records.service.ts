@@ -16,17 +16,26 @@ import {
   type RecordObjectDescribe,
   type RecordRelatedObject,
   type RecordWriteInput,
+  type RecordDeletePreview,
+  type RecordDeleteResult,
+  RELATED_LIST_PREVIEW_SIZE,
+  type RelatedListInfo,
+  type RelatedListPage,
+  type RelatedListsResponse,
   SORTABLE_FIELD_TYPES,
+  summarizeDeleteImpacts,
   validateFieldValue,
 } from '@novacrm/shared';
-import { sql, type Selectable, type Transaction } from 'kysely';
+import { type RawBuilder, sql, type Selectable, type Transaction } from 'kysely';
 import { AppError, type FieldError } from '../../common/app-error';
 import type { AuthContext } from '../../common/http';
 import type { Database, RecordsTable } from '../../database/database';
+import { translateAll } from '../../i18n/messages';
 import { TenantDbService } from '../../database/tenant-db.service';
 import { findObjectOrNull, type ObjectRow } from '../metadata/metadata-rows';
 import { PermissionService } from '../permissions/permission.service';
 import { decryptFieldValue, encryptFieldValue } from './field-crypto';
+import { applyDelete, collectDeleteSet, lockDeleteSet, planDelete } from './record-delete';
 import { encodeCursor, parseListQuery } from './record-query';
 import { loadRecordFields, type RecordField } from './record-fields';
 import { duplicateValueError, insertRecords } from './record-store';
@@ -44,8 +53,29 @@ interface ObjectScope {
   viewEncrypted: boolean;
   locale: RecordLocale;
   timeZone: string;
-  /** Related objects the caller may read (lookup names, references), by id. */
+  /**
+   * Objects whose records the caller may read (lookup names, references,
+   * related lists), by id: read permission, deployment status and the
+   * master-detail rule.
+   */
   readable: (objectId: string) => Promise<boolean>;
+}
+
+/** A lookup / master-detail field of another object pointing at the scope's object. */
+interface ChildRelationshipRow {
+  object: ObjectRow;
+  fieldId: string;
+  fieldApiName: string;
+  type: 'lookup' | 'master_detail';
+  config: Record<string, unknown>;
+}
+
+/** A related list the caller may see: the child object's scope and how to find the children. */
+interface RelatedScope {
+  scope: ObjectScope;
+  info: RelatedListInfo;
+  /** Live children of the record `id` (records.data @> { field: id }, GIN index). */
+  childrenOf: (id: string) => RawBuilder<boolean>;
 }
 
 const isComputed = (f: RecordField) => FIELD_TYPES[f.type].readOnly;
@@ -62,8 +92,12 @@ const isBlank = (v: unknown) => v === null || v === undefined;
  * Reads: only fields the profile can see, each as { value, display }.
  *
  * Objects In Development are visible to admin profiles only (404 otherwise).
- * Formula / roll-up values, field history, roll-up recalculation and the
- * lookup delete rules come in Milestone 5.
+ * Detail objects of master-detail relationships also need access to their
+ * masters (PermissionService.masterAccess, 403 otherwise).
+ * Deletes follow the relationships (record-delete.ts): master-detail details
+ * are deleted too, lookups are cleared or forbid the delete (409).
+ * Formula / roll-up values, field history and roll-up recalculation come
+ * later in Milestone 5.
  */
 @Injectable()
 export class RecordsService {
@@ -74,6 +108,15 @@ export class RecordsService {
 
   async list(objectApiName: string, query: Record<string, unknown>): Promise<RecordListResponse> {
     const scope = await this.scope(objectApiName, 'read', single(query.locale));
+    return this.listIn(scope, query);
+  }
+
+  /** A page of the scope's live records matching `query` and the `extra` conditions. */
+  private async listIn(
+    scope: ObjectScope,
+    query: Record<string, unknown>,
+    extra: RawBuilder<boolean>[] = [],
+  ): Promise<RecordListResponse> {
     const readableTargets = new Map<string, boolean>();
     for (const f of scope.fields) {
       if (f.relatedObjectId) readableTargets.set(f.id, await scope.readable(f.relatedObjectId));
@@ -88,7 +131,7 @@ export class RecordsService {
       .selectFrom('records as r')
       .where('r.object_id', '=', scope.object.id)
       .where('r.is_deleted', '=', false);
-    for (const condition of where) base = base.where(condition);
+    for (const condition of [...extra, ...where]) base = base.where(condition);
 
     let q = base.selectAll('r').select(sql<string | null>`(${sort.expr})::text`.as('sort_value'));
     if (after) q = q.where(after);
@@ -115,6 +158,74 @@ export class RecordsService {
     const scope = await this.scope(objectApiName, 'read', locale);
     const row = await this.findRow(scope, id);
     return (await this.toDetails(scope, [row]))[0]!;
+  }
+
+  /**
+   * Related lists of a record: one per lookup / master-detail field of
+   * another object (or a self lookup) pointing at this object, with the live
+   * children count and the newest RELATED_LIST_PREVIEW_SIZE rows. Lists the
+   * caller may not see are left out (child object not readable, or the
+   * relationship field hidden by field-level security).
+   */
+  async related(objectApiName: string, id: string, locale?: string): Promise<RelatedListsResponse> {
+    const scope = await this.scope(objectApiName, 'read', locale);
+    const row = await this.findRow(scope, id);
+    const relatedLists: RelatedListsResponse['relatedLists'] = [];
+    for (const rel of await this.childRelationships(scope)) {
+      const related = await this.relatedScope(scope, rel);
+      if (!related) continue;
+      const page = await this.listIn(related.scope, { limit: String(RELATED_LIST_PREVIEW_SIZE) }, [
+        related.childrenOf(row.id),
+      ]);
+      relatedLists.push({ ...related.info, totalCount: page.totalCount, records: page.records });
+    }
+    return { relatedLists };
+  }
+
+  /**
+   * "View All" of one related list: the children through `childField` of
+   * `childObject`, with the paging, sorting, search and filters of the list
+   * endpoint. 404 when the caller may not see that related list.
+   */
+  async relatedList(
+    objectApiName: string,
+    id: string,
+    childObject: string,
+    childField: string,
+    query: Record<string, unknown>,
+  ): Promise<RelatedListPage> {
+    const scope = await this.scope(objectApiName, 'read', single(query.locale));
+    const row = await this.findRow(scope, id);
+    const rel = (await this.childRelationships(scope)).find(
+      (r) =>
+        r.object.api_name.toLowerCase() === childObject.toLowerCase() &&
+        r.fieldApiName.toLowerCase() === childField.toLowerCase(),
+    );
+    const related = rel ? await this.relatedScope(scope, rel) : null;
+    if (!related) throw new AppError(404, 'NOT_FOUND');
+    const page = await this.listIn(related.scope, query, [related.childrenOf(row.id)]);
+    return { ...page, relatedList: related.info };
+  }
+
+  /**
+   * What deleting the record would do, for the confirmation dialog: details
+   * deleted with it, lookups cleared, and lookups that forbid the delete.
+   * Same permission as the delete itself.
+   */
+  async deletePreview(objectApiName: string, id: string): Promise<RecordDeletePreview> {
+    const scope = await this.scope(objectApiName, 'delete', undefined);
+    const row = await this.findRow(scope, id);
+    // No locks: the preview only reads (the delete locks and checks again).
+    const plan = await planDelete(
+      scope.trx,
+      await collectDeleteSet(scope.trx, scope.object.id, row.id),
+    );
+    return {
+      canDelete: plan.blocking.length === 0,
+      cascade: plan.cascade,
+      cleared: plan.cleared,
+      blocking: plan.blocking,
+    };
   }
 
   /**
@@ -199,7 +310,8 @@ export class RecordsService {
   }
 
   /**
-   * Tabs of the main navigation: objects with a tab the caller may read;
+   * Tabs of the main navigation: objects with a tab the caller may read
+   * (detail objects: and their masters);
    * In Development objects for admin profiles only (CLAUDE.md §7).
    * Standard objects first (in creation order), then custom objects.
    */
@@ -219,17 +331,25 @@ export class RecordsService {
       rows.map((r) => r.id),
       { trx, auth },
     );
-    return rows
-      .filter((r) => readable.has(r.id))
-      .map((r) => ({
-        apiName: r.api_name,
-        labelJa: r.label_ja,
-        labelEn: r.label_en,
-        pluralJa: r.plural_ja,
-        pluralEn: r.plural_en,
-        color: r.color,
-        inDevelopment: r.deployment_status === 'in_development',
-      }));
+    // Detail objects also need read on their masters.
+    const visible: typeof rows = [];
+    for (const r of rows) {
+      if (
+        readable.has(r.id) &&
+        (await this.permissions.masterAccess('read', r.id, { trx, auth }))
+      ) {
+        visible.push(r);
+      }
+    }
+    return visible.map((r) => ({
+      apiName: r.api_name,
+      labelJa: r.label_ja,
+      labelEn: r.label_en,
+      pluralJa: r.plural_ja,
+      pluralEn: r.plural_en,
+      color: r.color,
+      inDevelopment: r.deployment_status === 'in_development',
+    }));
   }
 
   async create(
@@ -285,11 +405,9 @@ export class RecordsService {
     const row = await this.findRow(scope, id, true);
     const errors: FieldError[] = [];
     const values = this.validateInput(scope, input.data, row, errors);
+    const reparenting: FieldError[] = [];
 
     for (const [field, value] of values) {
-      if (this.isRequired(scope, field) && isBlank(value)) {
-        errors.push({ path: `data.${field.apiName}`, code: 'FIELD_REQUIRED' });
-      }
       // Master-detail: a record changes its master only when reparenting is allowed.
       if (
         field.type === 'master_detail' &&
@@ -297,8 +415,14 @@ export class RecordsService {
         !isBlank(row.data[field.apiName]) &&
         value !== row.data[field.apiName]
       ) {
-        errors.push({ path: `data.${field.apiName}`, code: 'FIELD_READ_ONLY' });
+        reparenting.push({ path: `data.${field.apiName}`, code: 'RECORD_REPARENTING_NOT_ALLOWED' });
+      } else if (this.isRequired(scope, field) && isBlank(value)) {
+        errors.push({ path: `data.${field.apiName}`, code: 'FIELD_REQUIRED' });
       }
+    }
+    // 409: the request is well-formed but conflicts with the relationship's rule.
+    if (reparenting.length > 0) {
+      throw new AppError(409, 'RECORD_REPARENTING_NOT_ALLOWED', {}, [...reparenting, ...errors]);
     }
     await this.checkReferences(scope, values, errors);
     if (input.ownerId !== undefined && input.ownerId !== row.owner_id) {
@@ -331,17 +455,49 @@ export class RecordsService {
     return (await this.toDetails(scope, [await this.findRow(scope, row.id)]))[0]!;
   }
 
-  /** Soft delete (is_deleted = true). Cascade / restrict rules come in Milestone 5. */
-  async remove(objectApiName: string, id: string): Promise<void> {
+  /**
+   * Soft delete, in the request's transaction (all or nothing):
+   * 1. the record and its master-detail details (all levels) are locked;
+   * 2. a lookup with on_delete = restrict from another live record → 409
+   *    RECORD_DELETE_RESTRICTED (details.blocking: objects and counts);
+   * 3. lookups with on_delete = clear are cleared;
+   * 4. the record and its details are soft deleted with one delete_batch_id.
+   * Like Salesforce, deleting details needs no delete permission on the
+   * detail objects: the delete permission on this record is enough.
+   */
+  async remove(objectApiName: string, id: string): Promise<RecordDeleteResult> {
     const scope = await this.scope(objectApiName, 'delete', undefined, true);
-    const result = await scope.trx
-      .updateTable('records')
-      .set({ is_deleted: true, updated_by: scope.auth.userId, updated_at: new Date() })
-      .where('id', '=', id)
-      .where('object_id', '=', scope.object.id)
-      .where('is_deleted', '=', false)
-      .executeTakeFirst();
-    if (Number(result.numUpdatedRows) === 0) throw new AppError(404, 'NOT_FOUND');
+    const row = await this.findRow(scope, id, true);
+    const plan = await planDelete(
+      scope.trx,
+      await lockDeleteSet(scope.trx, scope.object.id, row.id),
+    );
+    if (plan.blocking.length > 0) {
+      throw new AppError(
+        409,
+        'RECORD_DELETE_RESTRICTED',
+        { references: summarizeDeleteImpacts(plan.blocking) },
+        [],
+        { blocking: plan.blocking },
+      );
+    }
+    const deleteBatchId = await applyDelete(scope.trx, plan, scope.auth.userId);
+    return {
+      id: row.id,
+      objectApiName: scope.object.api_name,
+      name: row.name,
+      deleteBatchId,
+      deletedCount: plan.records.length,
+      cascade: plan.cascade,
+      cleared: plan.cleared,
+      message:
+        plan.cascade.length > 0
+          ? translateAll('RECORD_DELETED_WITH_DETAILS', {
+              name: row.name,
+              details: summarizeDeleteImpacts(plan.cascade),
+            })
+          : translateAll('RECORD_DELETED', { name: row.name }),
+    };
   }
 
   // --- scope --------------------------------------------------------------------------
@@ -358,14 +514,28 @@ export class RecordsService {
     locale: string | undefined,
     write = false,
   ): Promise<ObjectScope> {
+    const found = await findObjectOrNull(this.tenantDb.trx(), objectApiName);
+    if (!found) throw new AppError(404, 'NOT_FOUND');
+    return this.scopeFor(found, action, locale, write);
+  }
+
+  /** scope() of an object already read (e.g. the child object of a related list). */
+  private async scopeFor(
+    found: ObjectRow,
+    action: ObjectAction,
+    locale: string | undefined,
+    write = false,
+  ): Promise<ObjectScope> {
     const trx = this.tenantDb.trx();
     const auth = this.tenantDb.auth();
     const ctx = { trx, auth };
-    const found = await findObjectOrNull(trx, objectApiName);
-    if (!found || (found.deployment_status === 'in_development' && !auth.isAdmin)) {
+    if (found.deployment_status === 'in_development' && !auth.isAdmin) {
       throw new AppError(404, 'NOT_FOUND');
     }
     await this.permissions.assert(action, { id: found.id }, ctx);
+    if (!(await this.permissions.masterAccess(action, found.id, ctx))) {
+      throw new AppError(403, 'PERMISSION_DENIED');
+    }
     let object = found;
     if (write) {
       const locked = await trx
@@ -401,7 +571,10 @@ export class RecordsService {
             .executeTakeFirst();
           if (!target) return false;
           if (target.deployment_status === 'in_development' && !auth.isAdmin) return false;
-          return this.permissions.can('read', { id: objectId }, ctx);
+          return (
+            (await this.permissions.can('read', { id: objectId }, ctx)) &&
+            (await this.permissions.masterAccess('read', objectId, ctx))
+          );
         })();
         readableCache.set(objectId, result);
       }
@@ -431,6 +604,74 @@ export class RecordsService {
     const row = await query.executeTakeFirst();
     if (!row) throw new AppError(404, 'NOT_FOUND');
     return row;
+  }
+
+  // --- relationships --------------------------------------------------------------------
+
+  /**
+   * Lookup / master-detail fields pointing at the scope's object (self lookups
+   * included): standard objects first, then in creation order (like the tabs).
+   */
+  private async childRelationships(scope: ObjectScope): Promise<ChildRelationshipRow[]> {
+    const fields = await scope.trx
+      .selectFrom('field_definitions')
+      .select(['id', 'object_id', 'api_name', 'type', 'config', 'sort_order'])
+      .where('type', 'in', ['lookup', 'master_detail'])
+      .where(sql<string>`config ->> 'related_object_id'`, '=', scope.object.id)
+      .execute();
+    if (fields.length === 0) return [];
+    const objects = await scope.trx
+      .selectFrom('object_definitions')
+      .selectAll()
+      .where('id', 'in', [...new Set(fields.map((f) => f.object_id))])
+      .orderBy('is_custom')
+      .orderBy('created_at')
+      .orderBy('api_name')
+      .execute();
+    return objects.flatMap((object) =>
+      fields
+        .filter((f) => f.object_id === object.id)
+        .sort((a, b) => a.sort_order - b.sort_order || a.api_name.localeCompare(b.api_name))
+        .map((f) => ({
+          object,
+          fieldId: f.id,
+          fieldApiName: f.api_name,
+          type: f.type as ChildRelationshipRow['type'],
+          config: f.config,
+        })),
+    );
+  }
+
+  /** The child object's scope for a related list; null when the caller may not see the list. */
+  private async relatedScope(
+    parent: ObjectScope,
+    rel: ChildRelationshipRow,
+  ): Promise<RelatedScope | null> {
+    if (!(await parent.readable(rel.object.id))) return null;
+    const scope = await this.scopeFor(rel.object, 'read', parent.locale);
+    const field = scope.fields.find((f) => f.id === rel.fieldId);
+    if (!field?.visible) return null;
+    const ctx = { trx: scope.trx, auth: scope.auth };
+    const canCreate =
+      (await this.permissions.can('create', { id: rel.object.id }, ctx)) &&
+      (await this.permissions.masterAccess('create', rel.object.id, ctx));
+    const label = (key: 'related_list_label_ja' | 'related_list_label_en', plural: string) => {
+      const value = rel.config[key];
+      return typeof value === 'string' && value.trim() ? value : plural;
+    };
+    return {
+      scope,
+      info: {
+        objectApiName: rel.object.api_name,
+        fieldApiName: field.apiName,
+        type: rel.type,
+        labelJa: label('related_list_label_ja', rel.object.plural_ja),
+        labelEn: label('related_list_label_en', rel.object.plural_en),
+        columns: pickListColumns(scope.fields.filter((f) => f.visible && f.id !== field.id)),
+        canCreate,
+      },
+      childrenOf: (id) => sql<boolean>`r.data @> ${JSON.stringify({ [field.apiName]: id })}::jsonb`,
+    };
   }
 
   // --- writes ---------------------------------------------------------------------------
@@ -500,11 +741,16 @@ export class RecordsService {
     );
     if (refs.length === 0) return;
     const ids = [...new Set(refs.map(([, id]) => id))];
+    // FOR KEY SHARE: the referenced records cannot be deleted until this
+    // write ends; a delete already under way is waited for, then the
+    // reference is refused (is_deleted is checked again on the new version).
     const found = await scope.trx
       .selectFrom('records')
       .select(['id', 'object_id'])
       .where('id', 'in', ids)
       .where('is_deleted', '=', false)
+      .orderBy('id')
+      .forKeyShare()
       .execute();
     for (const [field, id] of refs) {
       const ok =

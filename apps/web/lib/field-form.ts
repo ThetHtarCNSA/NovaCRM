@@ -522,10 +522,12 @@ export type FieldFormError =
   | 'autoNumberFormatInvalid'
   | 'duplicateValue'
   | 'defaultValueInvalid'
+  | 'lookupRequiredRestrict'
   | 'invalid';
 
 const CODE_TO_ERROR: Record<string, FieldFormError> = {
   FIELD_REQUIRED: 'required',
+  FIELD_LOOKUP_REQUIRED_RESTRICT: 'lookupRequiredRestrict',
   FIELD_API_NAME_INVALID: 'apiNameInvalid',
   FIELD_INVALID_AUTO_NUMBER_FORMAT: 'autoNumberFormatInvalid',
   FIELD_DUPLICATE: 'duplicateValue',
@@ -610,6 +612,14 @@ export function validateFieldForm(
     }
   }
   return errors;
+}
+
+/**
+ * Whether a lookup may clear its value when the related record is deleted:
+ * not when it is required (the API refuses it; only "restrict" is offered).
+ */
+export function lookupClearAllowed(f: Pick<FieldFormValues, 'type' | 'required'>): boolean {
+  return !(f.type === 'lookup' && f.required);
 }
 
 /** "Preview: A-0001" of the auto number settings, or null when invalid. */

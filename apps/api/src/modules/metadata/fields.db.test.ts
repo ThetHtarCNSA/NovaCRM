@@ -331,6 +331,55 @@ describe('lookup', () => {
     expect(self.config).toMatchObject({ related_object_id: obj.id, on_delete: 'clear' });
   });
 
+  it('a required lookup must restrict the delete of the related record (on create and PATCH)', async () => {
+    const obj = await createObject();
+    const related_object_id = A.objectIds.get('Account');
+    const body = (settings: Record<string, unknown>) => ({
+      apiName: `Req${++counter}`,
+      type: 'lookup',
+      labelJa: 'x',
+      labelEn: 'x',
+      required: true,
+      settings: { related_object_id, ...settings },
+    });
+    for (const settings of [{ on_delete: 'clear' }, {}]) {
+      const res = await postField(obj.apiName, body(settings));
+      expect(res.status).toBe(400);
+      expect(errorCodes(res.body)).toEqual(['settings.on_delete:FIELD_LOOKUP_REQUIRED_RESTRICT']);
+    }
+    const ok = await postField(obj.apiName, body({ on_delete: 'restrict' }));
+    expect(ok.status).toBe(201);
+    const required = ok.body;
+
+    // PATCH: on_delete → clear while required, or required → true while clear.
+    const toClear = await patchField(obj.apiName, required.apiName, {
+      settings: { on_delete: 'clear' },
+    });
+    expect(toClear.status).toBe(400);
+    expect(errorCodes(toClear.body)).toEqual(['settings.on_delete:FIELD_LOOKUP_REQUIRED_RESTRICT']);
+    const optional = await addField(obj.apiName, {
+      apiName: 'Opt',
+      type: 'lookup',
+      settings: { related_object_id },
+    });
+    const toRequired = await patchField(obj.apiName, optional.apiName, { required: true });
+    expect(toRequired.status).toBe(400);
+    expect(errorCodes(toRequired.body)).toEqual([
+      'settings.on_delete:FIELD_LOOKUP_REQUIRED_RESTRICT',
+    ]);
+    const both = await patchField(obj.apiName, optional.apiName, {
+      required: true,
+      settings: { on_delete: 'restrict' },
+    });
+    expect(both.status).toBe(200);
+    // Not required any more: clear is allowed again.
+    const back = await patchField(obj.apiName, optional.apiName, {
+      required: false,
+      settings: { on_delete: 'clear' },
+    });
+    expect(back.status).toBe(200);
+  });
+
   it('related object must exist in this tenant', async () => {
     const obj = await createObject();
     for (const id of [randomUUID(), B.objectIds.get('Account')]) {

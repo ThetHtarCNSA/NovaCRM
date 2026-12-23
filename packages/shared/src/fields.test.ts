@@ -6,6 +6,7 @@ import {
   defaultFieldPermissionFor,
   fieldOptionIssues,
   isValidDefaultValue,
+  lookupOnDeleteIssues,
   normalizeFieldApiName,
   picklistValuesSchema,
   updateFieldSchema,
@@ -249,6 +250,39 @@ describe('fieldOptionIssues', () => {
         picklistValuesRequired: false,
       }),
     ).toEqual([]);
+  });
+});
+
+describe('lookupOnDeleteIssues (required lookup → restrict only)', () => {
+  const issue = [{ path: 'settings.on_delete', code: 'FIELD_LOOKUP_REQUIRED_RESTRICT' }];
+  it.each([
+    ['lookup', true, { on_delete: 'clear' }, issue],
+    ['lookup', true, {}, issue],
+    ['lookup', true, { on_delete: 'restrict' }, []],
+    ['lookup', false, { on_delete: 'clear' }, []],
+    ['lookup', undefined, { on_delete: 'clear' }, []],
+    ['master_detail', true, {}, []],
+  ] as const)('%s required=%s %j', (type, required, settings, expected) => {
+    expect(lookupOnDeleteIssues({ type, required, settings })).toEqual(expected);
+  });
+
+  it('createFieldSchema refuses a required lookup that clears (the default)', () => {
+    const body = {
+      type: 'lookup',
+      apiName: 'Account',
+      labelJa: '取引先',
+      labelEn: 'Account',
+      required: true,
+      settings: { related_object_id: RELATED_ID },
+    };
+    const refused = createFieldSchema.safeParse(body);
+    expect(refused.success).toBe(false);
+    expect(refused.error?.issues.map((i) => i.path.join('.'))).toEqual(['settings.on_delete']);
+    const ok = createFieldSchema.safeParse({
+      ...body,
+      settings: { ...body.settings, on_delete: 'restrict' },
+    });
+    expect(ok.success).toBe(true);
   });
 });
 

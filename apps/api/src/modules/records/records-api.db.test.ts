@@ -7,7 +7,13 @@
  * Real Nest app + PostgreSQL. Run with: npm run test:db
  */
 import { randomUUID } from 'node:crypto';
-import type { FieldDetail, ObjectDetail, RecordDetail, RecordListResponse } from '@novacrm/shared';
+import type {
+  FieldDetail,
+  ObjectDetail,
+  RecordDeleteResult,
+  RecordDetail,
+  RecordListResponse,
+} from '@novacrm/shared';
 import { type Kysely, sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { hashPassword } from '../../common/password';
@@ -175,11 +181,19 @@ describe('CRUD on a standard object', () => {
     expect((await storedData(opp.id)).data).not.toHaveProperty('Amount');
     expect(new Date(updated.body.updatedAt) >= new Date(opp.updatedAt)).toBe(true);
 
-    const del = await call(api, recPath('Opportunity', opp.id), {
+    const del = await call<RecordDeleteResult>(api, recPath('Opportunity', opp.id), {
       method: 'DELETE',
       token: adminA,
     });
-    expect(del.status).toBe(204);
+    expect(del.status).toBe(200);
+    expect(del.body).toMatchObject({
+      id: opp.id,
+      objectApiName: 'Opportunity',
+      deletedCount: 1,
+      cascade: [],
+      cleared: [],
+    });
+    expect(del.body.message.ja).toContain('を削除しました');
     expect((await storedData(opp.id)).is_deleted).toBe(true);
     expect((await get('Opportunity', opp.id)).status).toBe(404);
     expect((await patch('Opportunity', opp.id, { Name: 'x' })).status).toBe(404);

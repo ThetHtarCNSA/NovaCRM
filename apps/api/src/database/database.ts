@@ -137,6 +137,11 @@ export interface RecordsTable {
   updated_by: string;
   updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
   is_deleted: Generated<boolean>;
+  /** Set together with is_deleted (check constraint records_deleted_state). */
+  deleted_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  deleted_by: ColumnType<string | null, string | null | undefined, string | null>;
+  /** Shared by the records one delete request removed (the record and its details). */
+  delete_batch_id: ColumnType<string | null, string | null | undefined, string | null>;
 }
 
 export interface PicklistValuesTable extends TenantScoped {
