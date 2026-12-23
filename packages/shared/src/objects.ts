@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { autoNumberFormatError, type FieldTypeKey, FIELD_LIMITS } from './field-types';
+import {
+  autoNumberFormatError,
+  type FieldTypeKey,
+  FIELD_LIMITS,
+  type RollUpRecalcStatus,
+} from './field-types';
 
 /*
  * Custom object metadata (Setup > Object Manager > New Custom Object),
@@ -417,6 +422,17 @@ export interface FieldSummary {
   config: Record<string, unknown>;
   /** Picklist and multi-select picklist fields only; empty otherwise. */
   picklistValues: PicklistValueSummary[];
+  /** Roll-up summary fields only: state of the recalculation of every master record. */
+  rollUpRecalc?: RollUpRecalcState;
+}
+
+/** Background recalculation of a roll-up summary field (Setup shows 再計算中 until ready). */
+export interface RollUpRecalcState {
+  status: RollUpRecalcStatus;
+  /** Why the last recalculation failed (English, for the admin); null otherwise. */
+  error: string | null;
+  /** When the last recalculation finished (ISO); null while none has. */
+  finishedAt: string | null;
 }
 
 export interface PageLayoutSummary {
@@ -437,6 +453,7 @@ export interface ChildRelationship {
   objectApiName: string;
   objectLabelJa: string;
   objectLabelEn: string;
+  fieldId: string;
   fieldApiName: string;
   fieldLabelJa: string;
   fieldLabelEn: string;

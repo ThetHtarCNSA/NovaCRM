@@ -11,6 +11,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:db": "vitest run -c vitest.db.config.ts",
+    "test:perf": "vitest run -c vitest.perf.config.ts",
     "db:migrate": "tsx src/database/migrate.ts",
     "db:seed": "tsx src/database/seed.ts"
   },
@@ -30,6 +31,7 @@
     "@nestjs/platform-express": "^12.7.3",
     "@node-rs/argon2": "^2.2.2",
     "@novacrm/shared": "0.1.0",
+    "bullmq": "^6.9.0",
     "ioredis": "^6.2.0",
     "kysely": "^0.29.10",
     "pg": "^8.23.1",

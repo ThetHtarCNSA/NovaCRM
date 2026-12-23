@@ -11,6 +11,15 @@ const envSchema = z.object({
   /** RLS-restricted app role used by the API at runtime (created by db:migrate). */
   DATABASE_APP_URL: z.string().url(),
   REDIS_URL: z.string().url(),
+  /**
+   * Key prefix of the background job queues (BullMQ) in Redis. Give each app
+   * that shares one Redis but not the database its own prefix (the DB tests
+   * use their own), so a worker never runs jobs of another database.
+   */
+  BULLMQ_PREFIX: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{1,40}$/)
+    .default('novacrm'),
   /** Absolute lifetime of a normal login session (browser-session cookie). */
   SESSION_TTL_HOURS: z.coerce
     .number()

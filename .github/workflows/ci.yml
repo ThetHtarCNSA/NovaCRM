@@ -73,6 +73,10 @@ jobs:
       - name: Database tests (RLS)
         run: npm run test:db
 
+      # Roll-up performance (1,000 details); limits are 3x as long on CI.
+      - name: Performance tests
+        run: npm run test:perf
+
       - name: Build
         run: npm run build
 

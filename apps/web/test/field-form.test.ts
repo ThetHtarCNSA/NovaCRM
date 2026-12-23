@@ -24,6 +24,9 @@ import {
   mustBeInLayout,
   operatorToken,
   picklistLines,
+  rollUpRelationshipLabel,
+  rollUpRelationships,
+  selectRollUpRelationship,
   setPermission,
   stepOfKey,
   suggestFieldApiName,
@@ -31,6 +34,7 @@ import {
   toSettings,
   toUpdateFieldBody,
   validateFieldForm,
+  withDefaultRollUpRelationship,
   withType,
 } from '../lib/field-form';
 
@@ -107,14 +111,20 @@ function summary(overrides: Partial<FieldSummary> = {}): FieldSummary {
   };
 }
 
-const child = (type: ChildRelationship['type'], objectId = 'child-1'): ChildRelationship => ({
+const child = (
+  type: ChildRelationship['type'],
+  objectId = 'child-1',
+  fieldId = `${objectId}-field`,
+  fieldLabel = { ja: 'プロジェクト', en: 'Project' },
+): ChildRelationship => ({
   objectId,
   objectApiName: 'Task__c',
   objectLabelJa: 'タスク',
   objectLabelEn: 'Task',
+  fieldId,
   fieldApiName: 'Project__c',
-  fieldLabelJa: 'プロジェクト',
-  fieldLabelEn: 'Project',
+  fieldLabelJa: fieldLabel.ja,
+  fieldLabelEn: fieldLabel.en,
   type,
 });
 
@@ -348,6 +358,9 @@ describe('toSettings / toCreateFieldBody', () => {
     const f = form({ type: 'roll_up_summary', summarizedObjectId: UUID, fieldToAggregate: 'X__c' });
     expect(toSettings(f)).toEqual({ summarized_object_id: UUID, function: 'COUNT' });
     expect(toSettings({ ...f, function: 'SUM' })).toMatchObject({ field_to_aggregate: 'X__c' });
+    expect(toSettings({ ...f, relationshipFieldId: UUID })).toMatchObject({
+      relationship_field_id: UUID,
+    });
   });
 
   it('lookup: related list labels only when typed', () => {
@@ -385,6 +398,59 @@ describe('toSettings / toCreateFieldBody', () => {
       const result = createFieldSchema.safeParse(toCreateFieldBody(form({ type, ...extra[type] })));
       expect(result.success, type).toBe(true);
     }
+  });
+});
+
+describe('roll-up: the master-detail field to summarize through', () => {
+  const twoFields = object({
+    childRelationships: [
+      child('master_detail', 'transfer', 'md-from', { ja: '送金元', en: 'From' }),
+      child('master_detail', 'transfer', 'md-to', { ja: '送金先', en: 'To' }),
+      child('lookup', 'memo', 'lookup-1'),
+      child('master_detail', 'task', 'md-task'),
+    ],
+  });
+
+  it('one option per master-detail field ("Object — Field"), lookups left out', () => {
+    const options = rollUpRelationships(twoFields);
+    expect(options.map((r) => r.fieldId)).toEqual(['md-from', 'md-to', 'md-task']);
+    expect(rollUpRelationshipLabel(options[0]!, 'ja')).toBe('タスク — 送金元');
+    expect(rollUpRelationshipLabel(options[1]!, 'en')).toBe('Task — To');
+  });
+
+  it('choosing a field sets the summarized object; another object clears the field to aggregate', () => {
+    let f = form({ type: 'roll_up_summary', function: 'SUM' });
+    f = selectRollUpRelationship(f, twoFields, 'md-from');
+    expect(f).toMatchObject({ relationshipFieldId: 'md-from', summarizedObjectId: 'transfer' });
+    f = { ...f, fieldToAggregate: 'Amount__c' };
+    expect(selectRollUpRelationship(f, twoFields, 'md-to').fieldToAggregate).toBe('Amount__c');
+    expect(selectRollUpRelationship(f, twoFields, 'md-task')).toMatchObject({
+      summarizedObjectId: 'task',
+      fieldToAggregate: '',
+    });
+    expect(selectRollUpRelationship(f, twoFields, 'unknown')).toMatchObject({
+      relationshipFieldId: '',
+      summarizedObjectId: '',
+    });
+  });
+
+  it('chosen automatically when the object has exactly one master-detail child field', () => {
+    const rollUp = form({ type: 'roll_up_summary' });
+    const one = object({ childRelationships: [child('master_detail', 'task', 'md-task')] });
+    expect(withDefaultRollUpRelationship(rollUp, one)).toMatchObject({
+      relationshipFieldId: 'md-task',
+      summarizedObjectId: 'task',
+    });
+    expect(withDefaultRollUpRelationship(rollUp, twoFields).relationshipFieldId).toBe('');
+    expect(withDefaultRollUpRelationship(form({ type: 'text' }), one).relationshipFieldId).toBe('');
+  });
+
+  it('a missing choice is reported on the field select', () => {
+    expect(formKeyOfPath('settings.summarized_object_id')).toBe('relationshipFieldId');
+    expect(formKeyOfPath('settings.relationship_field_id')).toBe('relationshipFieldId');
+    expect(validateFieldForm(form({ type: 'roll_up_summary' }), null)).toHaveProperty(
+      'relationshipFieldId',
+    );
   });
 });
 

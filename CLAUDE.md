@@ -152,6 +152,8 @@ npm run db:migrate          # run migrations
 npm run db:seed             # demo tenant, users, standard objects, sample data
 npm run dev                 # api on http://localhost:4000, web on http://localhost:3000
 npm test                    # unit tests
+npm run test:db             # API + PostgreSQL tests (Redis too)
+npm run test:perf           # performance checks (roll-ups with 1,000 details; limits x3 on CI)
 ```
 Demo login after seeding: `admin@example.co.jp` / `demo1234` (local only).
 
@@ -325,6 +327,27 @@ Screens: Login · Home dashboard · List (table + Kanban for Opportunity) · Rec
      (`details.fields` keeps the field error, so forms show it under the field).
    - Note (from M5-A): a **required lookup must use `on_delete = restrict`** (`lookupOnDeleteIssues()`,
      API 400 `FIELD_LOOKUP_REQUIRED_RESTRICT`; the wizard disables "clear" when 必須 is ticked).
+   - Note (from M5-B): roll-up values are **materialized** in the master's `records.data` (canonical
+     decimal strings like number fields; COUNT / SUM `"0"` when empty, MIN / MAX no key), so lists sort
+     and filter them (`::numeric`). `apps/api/src/modules/rollups/rollup-engine.ts`:
+     `recalculateForDetailChanges()` runs in the request's transaction after every detail create /
+     update (aggregated value or master changed = old and new master) / delete (cascade included),
+     `initializeNewMasters()` on master create. Locking: master object row `FOR KEY SHARE` → definitions
+     → master records `FOR NO KEY UPDATE` (id order) → aggregate in a new statement. A roll-up change
+     does not touch the master's `updated_at` / `updated_by`. Details are found with the GIN index
+     (`data @> {md: id}`); no extra index.
+   - Note (from M5-B): roll-up config has **`relationship_field_id`** (the detail's master-detail field;
+     auto-chosen when there is one, 400 `FIELD_ROLL_UP_RELATIONSHIP_REQUIRED` when two point at the same
+     master; immutable). Deleting that master-detail field → 409 `FIELD_IN_USE` (`roll_up_relationship`).
+     The wizard's 集計対象オブジェクト options are "Object — MD field" (`rollUpRelationships()`).
+   - Note (from M5-B): creating a roll-up or changing its function / field queues a **BullMQ** job
+     (`RollUpRecalcService`, queue `rollup-recalc`, prefix `BULLMQ_PREFIX`) after the commit
+     (`TenantDbService.afterCommit()`); state in `field_definitions.recalc_status / recalc_generation /
+     recalc_error / recalc_finished_at` (`FieldSummary.rollUpRecalc`; the field page shows 再計算中 and
+     polls). Jobs of an older generation stop; the API re-queues unfinished ones at start
+     (`rollup_pending_recalcs()`, SECURITY DEFINER). `POST /metadata/objects/:o/fields/:f/recalculate` (202).
+     TODO: numeric **formula** fields as roll-up sources (M5 formula values), roll-up filter criteria,
+     undelete must recalculate the masters.
 6. Reports, global search, activities, notes, Kanban.
 7. Japanese/English polish, e2e tests, demo deploy (Render + Neon + Vercel).
 8. Production on AWS Tokyo (ap-northeast-1) — later, after approval.

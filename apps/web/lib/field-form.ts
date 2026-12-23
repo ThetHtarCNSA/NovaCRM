@@ -94,8 +94,9 @@ export interface FieldFormValues {
   onDelete: 'clear' | 'restrict';
   sharing: 'read_only' | 'read_write';
   allowReparenting: boolean;
-  // Roll-up summary
+  // Roll-up summary: the detail's master-detail field (and so the detail object)
   summarizedObjectId: string;
+  relationshipFieldId: string;
   function: RollUpFunction;
   fieldToAggregate: string;
   // Encrypted text
@@ -154,6 +155,71 @@ export function masterDetailChildren(object: ObjectDetail) {
     seen.add(r.objectId);
     return true;
   });
+}
+
+/** A master-detail field of a child object that a roll-up summary can summarize through. */
+export interface RollUpRelationship {
+  /** The master-detail field (relationship_field_id). */
+  fieldId: string;
+  /** The detail object (summarized_object_id). */
+  objectId: string;
+  objectLabelJa: string;
+  objectLabelEn: string;
+  fieldLabelJa: string;
+  fieldLabelEn: string;
+}
+
+/** Every master-detail field pointing at the object (one per field, not per child object). */
+export function rollUpRelationships(object: ObjectDetail): RollUpRelationship[] {
+  return object.childRelationships
+    .filter((r) => r.type === 'master_detail')
+    .map((r) => ({
+      fieldId: r.fieldId,
+      objectId: r.objectId,
+      objectLabelJa: r.objectLabelJa,
+      objectLabelEn: r.objectLabelEn,
+      fieldLabelJa: r.fieldLabelJa,
+      fieldLabelEn: r.fieldLabelEn,
+    }));
+}
+
+/** "Object — Master-detail field" (集計対象オブジェクト options). */
+export function rollUpRelationshipLabel(r: RollUpRelationship, locale: string): string {
+  return locale === 'en'
+    ? `${r.objectLabelEn} — ${r.fieldLabelEn}`
+    : `${r.objectLabelJa} — ${r.fieldLabelJa}`;
+}
+
+/**
+ * Chooses the roll-up's master-detail field: also sets the summarized object
+ * and clears the field to aggregate when the object changes. An unknown id
+ * clears the choice.
+ */
+export function selectRollUpRelationship(
+  f: FieldFormValues,
+  object: ObjectDetail,
+  fieldId: string,
+): FieldFormValues {
+  const chosen = rollUpRelationships(object).find((r) => r.fieldId === fieldId);
+  const summarizedObjectId = chosen?.objectId ?? '';
+  return {
+    ...f,
+    relationshipFieldId: chosen?.fieldId ?? '',
+    summarizedObjectId,
+    fieldToAggregate: summarizedObjectId === f.summarizedObjectId ? f.fieldToAggregate : '',
+  };
+}
+
+/** A new roll-up whose object has exactly one master-detail child field: chosen automatically. */
+export function withDefaultRollUpRelationship(
+  f: FieldFormValues,
+  object: ObjectDetail,
+): FieldFormValues {
+  if (f.type !== 'roll_up_summary' || f.relationshipFieldId !== '') return f;
+  const relationships = rollUpRelationships(object);
+  return relationships.length === 1
+    ? selectRollUpRelationship(f, object, relationships[0]!.fieldId)
+    : f;
 }
 
 /** Whether a field type can be added to the object; the reason when it cannot. */
@@ -248,6 +314,7 @@ export function emptyFieldForm(profiles: readonly ProfileSummary[]): FieldFormVa
     sharing: 'read_write',
     allowReparenting: false,
     summarizedObjectId: '',
+    relationshipFieldId: '',
     function: 'COUNT',
     fieldToAggregate: '',
     maskType: 'all',
@@ -335,6 +402,7 @@ export function fieldFormFromDetail(field: FieldDetail): FieldFormValues {
     sharing: c.sharing === 'read_only' ? 'read_only' : 'read_write',
     allowReparenting: bool(c.allow_reparenting),
     summarizedObjectId: str(c.summarized_object_id),
+    relationshipFieldId: str(c.relationship_field_id),
     function: (ROLL_UP_FUNCTIONS as readonly string[]).includes(str(c.function))
       ? (c.function as RollUpFunction)
       : 'COUNT',
@@ -419,6 +487,7 @@ export function toSettings(f: FieldFormValues): Record<string, unknown> {
     sharing: f.sharing,
     allow_reparenting: f.allowReparenting,
     summarized_object_id: f.summarizedObjectId || undefined,
+    relationship_field_id: f.relationshipFieldId || undefined,
     function: f.function,
     field_to_aggregate: f.function === 'COUNT' ? undefined : f.fieldToAggregate || undefined,
     mask_type: f.maskType,
@@ -545,6 +614,8 @@ export function formKeyOfPath(path: string): FieldFormKey | null {
   let key = parts[0] ?? '';
   if (key === 'settings') key = snakeToCamel(parts[1] ?? '');
   if (key === 'inLayout') key = 'addToLayout';
+  // The roll-up's object is chosen with its master-detail field (one input).
+  if (key === 'summarizedObjectId') key = 'relationshipFieldId';
   if (key === 'type') return null;
   return key in emptyFieldForm([]) ? (key as FieldFormKey) : null;
 }

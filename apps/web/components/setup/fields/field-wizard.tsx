@@ -33,7 +33,9 @@ import {
   toUpdateFieldBody,
   validateFieldForm,
   type RollUpChild,
+  selectRollUpRelationship,
   type WizardStep,
+  withDefaultRollUpRelationship,
   withType,
   WIZARD_STEPS,
 } from '@/lib/field-form';
@@ -118,7 +120,9 @@ export function FieldWizard({
       if (key === 'required' && value === true) next.addToLayout = true;
       // A required lookup can only restrict the delete of the related record.
       if (!lookupClearAllowed(next)) next.onDelete = 'restrict';
-      if (key === 'summarizedObjectId') next.fieldToAggregate = '';
+      if (key === 'relationshipFieldId') {
+        return selectRollUpRelationship({ ...f, ...next }, object, String(value));
+      }
       return next;
     });
     setErrors((e) => (e[key] ? { ...e, [key]: undefined } : e));
@@ -126,7 +130,7 @@ export function FieldWizard({
   }
 
   function chooseType(type: FieldTypeKey) {
-    setForm((f) => withType(f, type, profiles));
+    setForm((f) => withDefaultRollUpRelationship(withType(f, type, profiles), object));
     setErrors({});
   }
 

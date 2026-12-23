@@ -408,7 +408,20 @@
       "roll_up_field": "roll-up field to aggregate",
       "roll_up_relationship": "roll-up summary over this relationship"
     },
-    "deleted": "Field \"{label}\" deleted"
+    "deleted": "Field \"{label}\" deleted",
+    "recalc": {
+      "label": "Summary values",
+      "status": {
+        "pending": "Recalculating",
+        "running": "Recalculating",
+        "ready": "Up to date",
+        "failed": "Recalculation failed"
+      },
+      "finishedAt": "Finished {time}",
+      "failedHint": "Click Recalculate to try again",
+      "recalculate": "Recalculate",
+      "requestFailed": "Could not start the recalculation."
+    }
   },
   "RecordList": {
     "search": "Search this list",

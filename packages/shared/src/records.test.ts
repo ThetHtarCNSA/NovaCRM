@@ -294,6 +294,18 @@ describe('formatFieldValue', () => {
   const ja = { locale: 'ja' as const };
   const en = { locale: 'en' as const };
 
+  it('roll-up summary: shown like the aggregated type (COUNT: whole number)', () => {
+    const count = meta('roll_up_summary', { rollUpResultType: 'number', decimalPlaces: 0 });
+    expect(formatFieldValue(count, '1234', ja)).toBe('1,234');
+    const sum = meta('roll_up_summary', { rollUpResultType: 'currency', decimalPlaces: 0 });
+    expect(formatFieldValue(sum, '4200', en)).toBe('¥4,200');
+    const max = meta('roll_up_summary', { rollUpResultType: 'percent', decimalPlaces: 1 });
+    expect(formatFieldValue(max, '12.5', ja)).toBe('12.5%');
+    expect(formatFieldValue(max, null, ja)).toBeNull();
+    // An invalid definition (no numeric result type) shows nothing.
+    expect(formatFieldValue(meta('roll_up_summary'), '3', ja)).toBeNull();
+  });
+
   it('currency, number and percent (exact up to 18 digits)', () => {
     const c = meta('currency', { decimalPlaces: 0 });
     expect(formatFieldValue(c, '12000000', ja)).toBe('¥12,000,000');
@@ -362,6 +374,8 @@ describe('isFilterSupported', () => {
     expect(isFilterSupported('picklist', 'eq')).toBe(true);
     expect(isFilterSupported('encrypted_text', 'eq')).toBe(false);
     expect(isFilterSupported('rich_text_area', 'contains')).toBe(false);
+    expect(isFilterSupported('roll_up_summary', 'gte')).toBe(true);
+    expect(isFilterSupported('roll_up_summary', 'contains')).toBe(false);
   });
 });
 

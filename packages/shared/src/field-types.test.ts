@@ -11,6 +11,7 @@ import {
   isFieldTypeKey,
   parseFieldConfig,
   picklistValuesInputSchema,
+  rollUpResultType,
   safeParseFieldConfig,
   splitFieldSettings,
 } from './field-types';
@@ -59,6 +60,7 @@ const CASES: Record<FieldTypeKey, { valid: unknown[]; invalid: unknown[] }> = {
       { summarized_object_id: RELATED_ID, function: 'COUNT' },
       { summarized_object_id: RELATED_ID, function: 'SUM', field_to_aggregate: 'Amount__c' },
       { summarized_object_id: RELATED_ID, function: 'MAX', field_to_aggregate: 'CloseDate' },
+      { summarized_object_id: RELATED_ID, relationship_field_id: RELATED_ID, function: 'COUNT' },
     ],
     invalid: [
       { summarized_object_id: RELATED_ID, function: 'AVG', field_to_aggregate: 'Amount__c' },
@@ -66,6 +68,7 @@ const CASES: Record<FieldTypeKey, { valid: unknown[]; invalid: unknown[] }> = {
       { summarized_object_id: RELATED_ID, function: 'COUNT', field_to_aggregate: 'Amount__c' },
       { summarized_object_id: 'not-a-uuid', function: 'COUNT' },
       { summarized_object_id: RELATED_ID, function: 'MIN', field_to_aggregate: '1bad' },
+      { summarized_object_id: RELATED_ID, relationship_field_id: 'x', function: 'COUNT' },
     ],
   },
   lookup: {
@@ -379,5 +382,16 @@ describe('formatAutoNumber', () => {
     ['NaN', 'A-{0}', Number.NaN],
   ])('returns null for %s', (_case, format, n) => {
     expect(formatAutoNumber(format, n)).toBeNull();
+  });
+});
+
+describe('rollUpResultType', () => {
+  it('COUNT is a number; SUM / MIN / MAX keep the numeric type of the aggregated field', () => {
+    expect(rollUpResultType('COUNT', null)).toBe('number');
+    expect(rollUpResultType('SUM', 'currency')).toBe('currency');
+    expect(rollUpResultType('MIN', 'number')).toBe('number');
+    expect(rollUpResultType('MAX', 'percent')).toBe('percent');
+    expect(rollUpResultType('SUM', 'text')).toBeNull();
+    expect(rollUpResultType('MAX', null)).toBeNull();
   });
 });

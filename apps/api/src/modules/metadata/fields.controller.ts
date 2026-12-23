@@ -56,6 +56,16 @@ export class FieldsController {
     return this.fields.remove(apiName, fieldApiName);
   }
 
+  /** Recalculates every master of a roll-up summary field in the background (202). */
+  @Post('fields/:fieldApiName/recalculate')
+  @HttpCode(202)
+  recalculate(
+    @Param('apiName') apiName: string,
+    @Param('fieldApiName') fieldApiName: string,
+  ): Promise<FieldDetail> {
+    return this.fields.recalculate(apiName, fieldApiName);
+  }
+
   @Put('layout')
   updateLayout(
     @Param('apiName') apiName: string,

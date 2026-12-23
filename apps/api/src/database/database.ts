@@ -1,5 +1,5 @@
 import { type ColumnType, type Generated, Kysely, PostgresDialect } from 'kysely';
-import type { FieldTypeKey } from '@novacrm/shared';
+import type { FieldTypeKey, RollUpRecalcStatus } from '@novacrm/shared';
 import { Pool } from 'pg';
 
 /**
@@ -117,6 +117,16 @@ export interface FieldDefinitionsTable extends TenantScoped {
   config: ColumnType<Record<string, unknown>, string | undefined, string>;
   /** Next number of a custom auto_number field (bigint: pg returns a string). */
   auto_number_next: ColumnType<string | null, string | null | undefined, string | null>;
+  /** Roll-up summary only: state of the background recalculation (migration 0011). */
+  recalc_status: ColumnType<
+    RollUpRecalcStatus | null,
+    RollUpRecalcStatus | null | undefined,
+    RollUpRecalcStatus | null
+  >;
+  /** Incremented by each recalculation request; jobs of an older generation stop. */
+  recalc_generation: Generated<number>;
+  recalc_error: string | null;
+  recalc_finished_at: ColumnType<Date | null, Date | string | null | undefined, Date | null>;
 }
 
 /**

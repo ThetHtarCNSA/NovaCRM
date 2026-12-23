@@ -28,6 +28,7 @@ import { toFieldErrors } from '../../common/zod-validation.pipe';
 import type { Database } from '../../database/database';
 import { TenantDbService } from '../../database/tenant-db.service';
 import { PermissionService } from '../permissions/permission.service';
+import { RollUpRecalcService } from '../rollups/rollup-recalc.service';
 import { generateForExistingRecords } from '../records/auto-number';
 import { longestEncryptedValue } from '../records/field-crypto';
 import {
@@ -61,7 +62,14 @@ const MAX_MASTER_DETAIL_PER_OBJECT = MASTER_DETAIL_LIMITS.perObject;
 const MAX_MASTER_DETAIL_LEVELS = MASTER_DETAIL_LIMITS.levels;
 
 /** Settings that never change after creation (the relationship's target). */
-const IMMUTABLE_SETTINGS = ['related_object_id', 'summarized_object_id'] as const;
+const IMMUTABLE_SETTINGS = [
+  'related_object_id',
+  'summarized_object_id',
+  'relationship_field_id',
+] as const;
+
+/** Roll-up settings whose change needs every master recalculated. */
+const ROLL_UP_CALCULATION_SETTINGS = ['function', 'field_to_aggregate'] as const;
 
 /**
  * Types whose `length` is a number of characters. Shrinking it below a
@@ -127,6 +135,7 @@ export class FieldsService {
   constructor(
     private readonly tenantDb: TenantDbService,
     private readonly permissions: PermissionService,
+    private readonly rollUps: RollUpRecalcService,
   ) {}
 
   async get(objectApiName: string, fieldApiName: string): Promise<FieldDetail> {
@@ -212,8 +221,12 @@ export class FieldsService {
     await this.applyFieldPermissions(trx, tenantId, field, input.fieldPermissions);
     await grantDefaultFieldPermissions(trx, tenantId, [field.id]);
     if (input.addToLayout) await addToLayout(trx, tenantId, object, field.id);
+    // Every master gets its value in the background (再計算中 until ready).
+    if (field.type === 'roll_up_summary') {
+      await this.rollUps.requestRecalculation(trx, tenantId, [field.id]);
+    }
 
-    return this.detail(trx, object, field);
+    return this.detail(trx, object, await findField(trx, object.id, field.api_name));
   }
 
   /**
@@ -389,7 +402,32 @@ export class FieldsService {
       if (input.inLayout) await addToLayout(trx, tenantId, object, field.id);
       else await removeFromLayout(trx, field.id);
     }
+    if (
+      field.type === 'roll_up_summary' &&
+      ROLL_UP_CALCULATION_SETTINGS.some((k) => settings[k] !== current[k])
+    ) {
+      await this.rollUps.requestRecalculation(trx, tenantId, [field.id]);
+    }
 
+    return this.detail(trx, object, await findField(trx, object.id, field.api_name));
+  }
+
+  /**
+   * Setup action: recalculates every master of a roll-up summary field in
+   * the background (e.g. after a failure). 400 FIELD_NOT_ROLL_UP otherwise.
+   */
+  async recalculate(objectApiName: string, fieldApiName: string): Promise<FieldDetail> {
+    this.permissions.assertCanCustomize();
+    const trx = this.tenantDb.trx();
+    const { tenantId } = this.tenantDb.auth();
+    const object = await findObject(trx, objectApiName);
+    const field = await findField(trx, object.id, fieldApiName, 'update');
+    if (field.type !== 'roll_up_summary') {
+      throw new AppError(400, 'FIELD_NOT_ROLL_UP', {}, [
+        { path: 'type', code: 'FIELD_NOT_ROLL_UP' },
+      ]);
+    }
+    await this.rollUps.requestRecalculation(trx, tenantId, [field.id]);
     return this.detail(trx, object, await findField(trx, object.id, field.api_name));
   }
 
@@ -708,7 +746,10 @@ async function checkMasterDetailChain(trx: Trx, detailId: string, masterId: stri
 /**
  * A roll-up summary lives on the master of a master-detail relationship with
  * the summarized (detail) object — standard masters such as Account included.
- * SUM / MIN / MAX need a number, currency or percent field of the detail.
+ * relationship_field_id is the detail's master-detail field to this object:
+ * chosen automatically when there is only one, required when there are two
+ * (400 FIELD_ROLL_UP_RELATIONSHIP_REQUIRED). SUM / MIN / MAX need a number,
+ * currency or percent field of the detail.
  */
 async function checkRollUp(
   trx: Trx,
@@ -721,15 +762,30 @@ async function checkRollUp(
   if (!child) {
     throw invalid([{ path: 'settings.summarized_object_id', code: 'FIELD_INVALID_REFERENCE' }]);
   }
-  const relationship = await trx
+  const relationships = await trx
     .selectFrom('field_definitions')
     .select('id')
     .where('object_id', '=', child.id)
     .where('type', '=', 'master_detail')
     .where(sql<string>`config ->> 'related_object_id'`, '=', object.id)
-    .executeTakeFirst();
-  if (!relationship) {
+    .orderBy('created_at')
+    .orderBy('id')
+    .execute();
+  if (relationships.length === 0) {
     throw invalid([{ path: 'settings.summarized_object_id', code: 'FIELD_ROLL_UP_NOT_MASTER' }]);
+  }
+  const chosen = settings.relationship_field_id;
+  if (chosen === undefined) {
+    if (relationships.length > 1) {
+      throw invalid([
+        { path: 'settings.relationship_field_id', code: 'FIELD_ROLL_UP_RELATIONSHIP_REQUIRED' },
+      ]);
+    }
+    settings.relationship_field_id = relationships[0]!.id;
+  } else if (!relationships.some((r) => r.id === chosen)) {
+    throw invalid([
+      { path: 'settings.relationship_field_id', code: 'FIELD_ROLL_UP_RELATIONSHIP_INVALID' },
+    ]);
   }
   if (settings.function === 'COUNT') return;
 
@@ -850,9 +906,14 @@ async function fieldReferences(
       label_en: r.object_label_en,
     };
     const aggregated = r.config.field_to_aggregate;
+    const relationship = r.config.relationship_field_id;
     if (typeof aggregated === 'string' && aggregated.toLowerCase() === name) {
       out.push(ref(o, r, 'roll_up_field'));
-    } else if (r.object_id === masterId && !otherMasters.has(masterId)) {
+    } else if (
+      typeof relationship === 'string'
+        ? relationship === field.id
+        : r.object_id === masterId && !otherMasters.has(masterId)
+    ) {
       out.push(ref(o, r, 'roll_up_relationship'));
     }
   }

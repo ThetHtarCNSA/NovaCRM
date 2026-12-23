@@ -10,11 +10,18 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { Link, useRouter } from '@/i18n/navigation';
 import { SETUP_OBJECTS_PATH } from '@/lib/auth-paths';
-import { fieldPath, fieldsTabPath, formulaHasDecimals } from '@/lib/field-form';
+import {
+  fieldPath,
+  fieldsTabPath,
+  formulaHasDecimals,
+  rollUpRelationshipLabel,
+  rollUpRelationships,
+} from '@/lib/field-form';
 import { localizedLabel } from '@/lib/labels';
 import { buttonClass, cardClass, tableClass } from '../styles';
 import { type Status, StatusMessage } from '../status-message';
 import { DeleteFieldDialog } from './delete-field-dialog';
+import { RollUpRecalcPanel } from './roll-up-recalc-panel';
 
 type Props = {
   object: ObjectDetail;
@@ -40,7 +47,7 @@ export function FieldDetailView({ object, objects, field, initialStatus }: Props
   const objectLabel = localizedLabel(object, locale);
   const deletable = field.isCustom && !field.isNameField;
 
-  const rows = detailRows(field, objects, locale, t, tw);
+  const rows = detailRows(field, object, objects, locale, t, tw);
 
   return (
     <>
@@ -78,6 +85,9 @@ export function FieldDetailView({ object, objects, field, initialStatus }: Props
         </div>
         {!field.isCustom && (
           <p className="m-0 text-[13px] text-muted-foreground">{t('standardNote')}</p>
+        )}
+        {field.type === 'roll_up_summary' && (
+          <RollUpRecalcPanel objectApiName={object.apiName} field={field} />
         )}
 
         <dl
@@ -149,6 +159,7 @@ type T = ReturnType<typeof useTranslations>;
 /** The rows of the detail list: common settings, then the type's own. */
 function detailRows(
   field: FieldDetail,
+  object: ObjectDetail,
   objects: ObjectSummary[],
   locale: string,
   t: T,
@@ -258,7 +269,19 @@ function detailRows(
       }
       break;
     case 'roll_up_summary':
-      add('summarizedObject', tw('summarizedObject'), objectName(c.summarized_object_id));
+      {
+        // "Object — Master-detail field" (the relationship the roll-up uses).
+        const relationship = rollUpRelationships(object).find(
+          (r) => r.fieldId === c.relationship_field_id,
+        );
+        add(
+          'summarizedObject',
+          tw('summarizedObject'),
+          relationship
+            ? rollUpRelationshipLabel(relationship, locale)
+            : objectName(c.summarized_object_id),
+        );
+      }
       add('rollUpType', tw('rollUpType'), tw(`functions.${String(c.function)}`));
       if (c.function !== 'COUNT')
         add('fieldToAggregate', tw('fieldToAggregate'), text(c.field_to_aggregate));

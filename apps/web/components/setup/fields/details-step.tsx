@@ -26,10 +26,11 @@ import {
   formulaHasDecimals,
   hasOption,
   insertableFields,
-  masterDetailChildren,
   lookupClearAllowed,
   offersTrackHistory,
   type RollUpChild,
+  rollUpRelationshipLabel,
+  rollUpRelationships,
 } from '@/lib/field-form';
 import { localizedLabel } from '@/lib/labels';
 import { cn } from '@/lib/utils';
@@ -194,7 +195,7 @@ export function DetailsStep({
   const targetObjects = [...objects]
     .filter((o) => type !== 'master_detail' || o.id !== object.id)
     .sort((a, b) => localizedLabel(a, locale).localeCompare(localizedLabel(b, locale), locale));
-  const children = masterDetailChildren(object);
+  const relationships = rollUpRelationships(object);
   const summarized = rollUpChildren.find((c) => c.id === form.summarizedObjectId);
   const aggregatable = summarized ? aggregatableFields(summarized.fields) : [];
   const preview = type === 'auto_number' ? fieldAutoNumberPreview(form) : null;
@@ -329,11 +330,11 @@ export function DetailsStep({
         {type === 'roll_up_summary' && (
           <>
             {select(
-              'summarizedObjectId',
+              'relationshipFieldId',
               t('summarizedObject'),
-              children.map((c) => ({
-                value: c.objectId,
-                label: `${locale === 'en' ? c.objectLabelEn : c.objectLabelJa} (${c.objectApiName})`,
+              relationships.map((r) => ({
+                value: r.fieldId,
+                label: rollUpRelationshipLabel(r, locale),
               })),
               { required: true, disabled: locked || editing !== null },
             )}
@@ -434,7 +435,7 @@ export function DetailsStep({
         />
       )}
 
-      {type === 'roll_up_summary' && children.length === 0 && (
+      {type === 'roll_up_summary' && relationships.length === 0 && (
         <p className="m-0 rounded-md bg-[#FFFBEB] px-3 py-2 text-[13px] text-[#92400E]">
           {t('disabled.rollUpNoChild')}
         </p>

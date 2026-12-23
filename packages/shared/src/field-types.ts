@@ -228,6 +228,14 @@ const NUMERIC_RETURN_TYPES: readonly string[] = ['currency', 'number', 'percent'
 export const MASTER_DETAIL_LIMITS = { perObject: 2, levels: 3 } as const;
 
 export const ROLL_UP_FUNCTIONS = ['COUNT', 'SUM', 'MIN', 'MAX'] as const;
+export type RollUpFunction = (typeof ROLL_UP_FUNCTIONS)[number];
+
+/**
+ * State of a roll-up field's background recalculation (every master record):
+ * pending (queued) → running → ready, or failed (see recalcError).
+ */
+export const ROLL_UP_RECALC_STATUSES = ['pending', 'running', 'ready', 'failed'] as const;
+export type RollUpRecalcStatus = (typeof ROLL_UP_RECALC_STATUSES)[number];
 
 const lookupBase = {
   related_object_id: id,
@@ -267,8 +275,14 @@ const configSchemas = {
     .strictObject({
       /** The detail object (its master-detail field points at this object). */
       summarized_object_id: id,
+      /**
+       * id of the master-detail field of the detail object that links it to
+       * this object. Optional on input: the API picks it when the detail
+       * object has only one master-detail field to this object (always stored).
+       */
+      relationship_field_id: id.optional(),
       function: z.enum(ROLL_UP_FUNCTIONS),
-      /** api_name of a numeric/date field on the detail object; not used by COUNT. */
+      /** api_name of a number, currency or percent field on the detail object; not used by COUNT. */
       field_to_aggregate: z.string().regex(API_NAME_PATTERN).optional(),
     })
     .refine((v) => (v.function === 'COUNT') === (v.field_to_aggregate === undefined), {
@@ -398,6 +412,7 @@ export type FieldOption =
   | 'formula'
   | 'blank_handling'
   | 'summarized_object_id'
+  | 'relationship_field_id'
   | 'function'
   | 'field_to_aggregate'
   | 'related_object_id'
@@ -484,7 +499,7 @@ export const FIELD_TYPES: { readonly [K in FieldTypeKey]: FieldTypeDefinition<K>
     storage: 'number',
     readOnly: true,
     rules: ['only on the master object of a master-detail relationship'],
-    options: ['summarized_object_id', 'function', 'field_to_aggregate'],
+    options: ['summarized_object_id', 'relationship_field_id', 'function', 'field_to_aggregate'],
   }),
   lookup: def('lookup', {
     label: { ja: '参照関係', en: 'Lookup Relationship' },
@@ -768,6 +783,27 @@ export function joinFieldSettings(
 
 /** Field types whose values are numbers that roll-up SUM / MIN / MAX can aggregate. */
 export const NUMERIC_FIELD_TYPES: readonly FieldTypeKey[] = ['number', 'currency', 'percent'];
+
+/** The numeric types a roll-up summary value is shown as. */
+export type RollUpResultType = 'number' | 'currency' | 'percent';
+
+/**
+ * How a roll-up summary value is shown: COUNT is a whole number; SUM / MIN /
+ * MAX take the type of the aggregated field (currency stays currency, a
+ * percent stays a percent, like Salesforce). Null when the aggregated field
+ * is not numeric (an invalid definition).
+ */
+export function rollUpResultType(
+  fn: RollUpFunction,
+  aggregatedType: FieldTypeKey | null,
+): RollUpResultType | null {
+  if (fn === 'COUNT') return 'number';
+  return aggregatedType === 'number' ||
+    aggregatedType === 'currency' ||
+    aggregatedType === 'percent'
+    ? aggregatedType
+    : null;
+}
 
 /** Picklist types (values in picklist_values). */
 export const PICKLIST_FIELD_TYPES: readonly FieldTypeKey[] = ['picklist', 'multi_picklist'];

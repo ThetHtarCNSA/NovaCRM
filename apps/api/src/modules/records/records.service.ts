@@ -34,6 +34,11 @@ import { translateAll } from '../../i18n/messages';
 import { TenantDbService } from '../../database/tenant-db.service';
 import { findObjectOrNull, type ObjectRow } from '../metadata/metadata-rows';
 import { PermissionService } from '../permissions/permission.service';
+import {
+  initializeNewMasters,
+  lockMastersOfDetail,
+  recalculateForDetailChanges,
+} from '../rollups/rollup-engine';
 import { decryptFieldValue, encryptFieldValue } from './field-crypto';
 import { applyDelete, collectDeleteSet, lockDeleteSet, planDelete } from './record-delete';
 import { encodeCursor, parseListQuery } from './record-query';
@@ -96,8 +101,10 @@ const isBlank = (v: unknown) => v === null || v === undefined;
  * masters (PermissionService.masterAccess, 403 otherwise).
  * Deletes follow the relationships (record-delete.ts): master-detail details
  * are deleted too, lookups are cleared or forbid the delete (409).
- * Formula / roll-up values, field history and roll-up recalculation come
- * later in Milestone 5.
+ * Roll-up summaries of the masters are recalculated in the same
+ * transaction after every create, update (aggregated value or master
+ * changed) and delete (cascades included) of a detail (rollup-engine.ts).
+ * Formula values and field history come later in Milestone 5.
  */
 @Injectable()
 export class RecordsService {
@@ -271,6 +278,7 @@ export class RecordsService {
         type: f.type,
         length: f.length,
         decimalPlaces: f.decimalPlaces,
+        ...(f.type === 'roll_up_summary' ? { rollUpResultType: f.rollUpResultType ?? null } : {}),
         config: f.config,
         picklistValues: f.picklistValues,
         labelJa: f.labelJa,
@@ -392,6 +400,12 @@ export class RecordsService {
       scope.object.id,
       [{ name, ownerId, data }],
     );
+    await initializeNewMasters(
+      scope.trx,
+      scope.fields.filter((f) => f.type === 'roll_up_summary').map((f) => f.id),
+      [saved!.id],
+    );
+    await recalculateForDetailChanges(scope.trx, scope.object.id, [{ before: null, after: data }]);
     return (await this.toDetails(scope, [await this.findRow(scope, saved!.id)]))[0]!;
   }
 
@@ -402,6 +416,8 @@ export class RecordsService {
     locale?: string,
   ): Promise<RecordDetail> {
     const scope = await this.scope(objectApiName, 'edit', locale, true);
+    // Lock order master → detail (roll-ups), like a delete of the master.
+    await lockMastersOfDetail(scope.trx, scope.object.id, id);
     const row = await this.findRow(scope, id, true);
     const errors: FieldError[] = [];
     const values = this.validateInput(scope, input.data, row, errors);
@@ -452,6 +468,9 @@ export class RecordsService {
     } catch (error) {
       throw duplicateValueError(error, this.uniqueFields(scope)) ?? error;
     }
+    await recalculateForDetailChanges(scope.trx, scope.object.id, [
+      { before: row.data, after: data },
+    ]);
     return (await this.toDetails(scope, [await this.findRow(scope, row.id)]))[0]!;
   }
 
@@ -467,6 +486,8 @@ export class RecordsService {
    */
   async remove(objectApiName: string, id: string): Promise<RecordDeleteResult> {
     const scope = await this.scope(objectApiName, 'delete', undefined, true);
+    // Lock order master → detail (roll-ups), like a delete of the master.
+    await lockMastersOfDetail(scope.trx, scope.object.id, id);
     const row = await this.findRow(scope, id, true);
     const plan = await planDelete(
       scope.trx,
@@ -482,6 +503,10 @@ export class RecordsService {
       );
     }
     const deleteBatchId = await applyDelete(scope.trx, plan, scope.auth.userId);
+    await this.recalculateAfterDelete(
+      scope.trx,
+      plan.records.map((r) => r.id),
+    );
     return {
       id: row.id,
       objectApiName: scope.object.api_name,
@@ -498,6 +523,28 @@ export class RecordsService {
             })
           : translateAll('RECORD_DELETED', { name: row.name }),
     };
+  }
+
+  /**
+   * Roll-ups of the masters of every deleted record (the cascade included)
+   * that are still live: a master deleted in the same batch is skipped.
+   */
+  private async recalculateAfterDelete(trx: Trx, ids: string[]): Promise<void> {
+    const deleted = await trx
+      .selectFrom('records')
+      .select(['object_id', 'data'])
+      .where('id', 'in', ids)
+      .execute();
+    const byObject = new Map<string, Record<string, unknown>[]>();
+    for (const r of deleted)
+      byObject.set(r.object_id, [...(byObject.get(r.object_id) ?? []), r.data]);
+    for (const [objectId, rows] of byObject) {
+      await recalculateForDetailChanges(
+        trx,
+        objectId,
+        rows.map((data) => ({ before: data, after: null })),
+      );
+    }
   }
 
   // --- scope --------------------------------------------------------------------------
@@ -836,7 +883,7 @@ export class RecordsService {
       const fields: Record<string, RecordFieldValue> = {};
       for (const f of visible) {
         const stored = f.isNameField ? row.name : (row.data[f.apiName] ?? null);
-        if (f.type === 'formula' || f.type === 'roll_up_summary') {
+        if (f.type === 'formula') {
           fields[f.apiName] = { value: null, display: null }; // Milestone 5
         } else if (f.type === 'encrypted_text') {
           const plain = this.decrypt(scope, f, stored);
