@@ -168,6 +168,7 @@ export class RecordsService {
         required: this.isRequired(scope, f),
         readOnly: f.readOnly || isComputed(f) || this.nameIsAutoNumber(scope, f),
         isNameField: f.isNameField,
+        isCustom: f.isCustom,
         defaultValue: f.defaultValue,
         visibleLines: f.visibleLines,
         layoutOrder: f.layoutOrder,

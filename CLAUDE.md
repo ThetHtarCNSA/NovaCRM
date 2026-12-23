@@ -287,6 +287,19 @@ Screens: Login · Home dashboard · List (table + Kanban for Opportunity) · Rec
      the API still sanitises the HTML. Japanese IME: an e2e test drives a composition through
      the Chromium DevTools protocol; the real-IME check is `docs/manual-tests/record-form-ime.md`.
      Owner is not in the form yet (system fields, see the M3-A note).
+   - Note (from M4-E): the record page is `app/[locale]/(app)/o/[objectApiName]/[recordId]/page.tsx`
+     with components in `components/records/detail/`; logic without React is in
+     `apps/web/lib/record-detail.ts` (highlights = first 4 non-name layout fields, `isCustomField()`
+     uses the describe's `isCustom` with the `__c` suffix as fallback, the Opportunity stage path).
+     Stage path (Salesforce Path): clicking a step only selects it (「現在のフェーズに設定」 saves it);
+     with nothing selected the button is 「フェーズを完了」. 成約 / 失注 (`ClosedWon` / `ClosedLost`)
+     share one final step chosen in a dialog; a closed opportunity marks no earlier step complete.
+     Rich text is shown as HTML sanitised again in the browser/server with `isomorphic-dompurify`
+     (`lib/rich-text.ts`, same allow-list as the API; links get target="_blank" and
+     rel="noopener noreferrer"; only http/https/mailto). A delete on the record page goes back to the
+     list with a one-time message (`lib/flash-message.ts`, sessionStorage). Related lists, field
+     history, notes and activity are stubs hidden by `SHOW_UNBUILT_SECTIONS`
+     (`components/records/detail/unbuilt-sections.tsx`).
    - Note (from M3-B): every API error has one shape,
      `{ code, message: { ja, en }, details }` (`ApiErrorBody` in `packages/shared`); invalid
      inputs are in `details.fields`. Keep it for the records API.

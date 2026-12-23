@@ -442,7 +442,20 @@
     "updatedBy": "最終更新者",
     "userAt": "{name}、{at}",
     "edit": "編集",
-    "saved": "「{name}」を保存しました"
+    "saved": "「{name}」を保存しました",
+    "delete": "削除",
+    "highlights": "主要項目",
+    "customTag": "(カスタム)"
+  },
+  "StagePath": {
+    "title": "フェーズ",
+    "closedStep": "成約/失注",
+    "complete": "（完了）",
+    "markComplete": "フェーズを完了",
+    "markCurrent": "現在のフェーズに設定",
+    "changed": "フェーズを「{stage}」に変更しました",
+    "closeTitle": "完了フェーズの選択",
+    "closeDescription": "商談の結果を選択してください。"
   },
   "RecordForm": {
     "newTitle": "{object}の新規作成",

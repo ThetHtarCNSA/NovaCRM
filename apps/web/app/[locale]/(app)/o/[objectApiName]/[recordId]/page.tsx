@@ -1,12 +1,25 @@
+import type { RecordDescribeField } from '@novacrm/shared';
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { FieldValue } from '@/components/records/detail/field-value';
+import { StagePath } from '@/components/records/detail/stage-path';
+import { UnbuiltSections } from '@/components/records/detail/unbuilt-sections';
+import { HelpTip } from '@/components/records/help-tip';
 import { ObjectIcon } from '@/components/records/object-icon';
 import { RecordPageActions } from '@/components/records/record-page-actions';
 import { cardClass } from '@/components/setup/styles';
 import { Link } from '@/i18n/navigation';
 import { localizedLabel, localizedPlural } from '@/lib/labels';
 import { loadDescribe, loadRecord } from '@/lib/load-records';
-import { listCell, objectListPath } from '@/lib/record-list';
+import {
+  canChangeStage,
+  highlightFields,
+  isCustomField,
+  layoutFields,
+  stagePathField,
+  storedStage,
+} from '@/lib/record-detail';
+import { objectListPath } from '@/lib/record-list';
 
 type Props = {
   params: Promise<{ locale: string; objectApiName: string; recordId: string }>;
@@ -19,8 +32,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 /**
- * Record page (minimal until Milestone 4-E adds highlights, related lists and
- * history): the fields on the page layout and who created / changed it.
+ * Record page (prototype "Record detail"): header with 編集 / 削除, highlights
+ * panel, Opportunity stage path, the page layout's fields and system
+ * information. Related lists, field history, notes and activity come later
+ * (UnbuiltSections).
  */
 export default async function RecordPage({ params }: Props) {
   const { locale, objectApiName, recordId } = await params;
@@ -30,13 +45,26 @@ export default async function RecordPage({ params }: Props) {
     loadDescribe(objectApiName, locale),
     loadRecord(objectApiName, recordId, locale),
   ]);
-  const fields = describe.fields.filter((f) => f.layoutOrder !== null);
+  const highlights = highlightFields(describe);
+  const fields = layoutFields(describe);
+  const stageField = stagePathField(describe);
   const at = (iso: string) =>
     new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'ja-JP', {
       dateStyle: 'medium',
       timeStyle: 'short',
       timeZone: 'Asia/Tokyo',
     }).format(new Date(iso));
+
+  const label = (field: RecordDescribeField) => (
+    <>
+      {localizedLabel(field, locale)}
+      {isCustomField(field) && (
+        <span className="ml-1 text-[11px] text-[#706E6B]" data-testid="custom-tag">
+          {t('customTag')}
+        </span>
+      )}
+    </>
+  );
 
   return (
     <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-4 p-5">
@@ -47,49 +75,65 @@ export default async function RecordPage({ params }: Props) {
         ← {t('backToList', { plural: localizedPlural(describe, locale) })}
       </Link>
 
-      <section className={`${cardClass} flex flex-wrap items-center gap-3 px-5 py-4`}>
-        <ObjectIcon describe={describe} />
-        <div className="flex-1">
-          <div className="text-xs text-[#5C5C5C]">{localizedLabel(describe, locale)}</div>
-          <h1 className="m-0 text-xl font-bold" data-testid="record-name">
-            {record.name}
-          </h1>
+      <section className={`${cardClass} flex flex-col gap-4 px-5 py-4`}>
+        <div className="flex flex-wrap items-center gap-3">
+          <ObjectIcon describe={describe} />
+          <div className="min-w-0 flex-1">
+            <div className="text-xs text-[#5C5C5C]">{localizedLabel(describe, locale)}</div>
+            <h1 className="m-0 break-words text-xl font-bold" data-testid="record-name">
+              {record.name}
+            </h1>
+          </div>
+          <RecordPageActions describe={describe} record={{ id: record.id, name: record.name }} />
         </div>
-        <RecordPageActions describe={describe} recordId={record.id} />
-      </section>
-
-      <section className={`${cardClass} px-5 py-4`}>
-        <h2 className="m-0 mb-3 text-base font-bold">{t('details')}</h2>
-        <dl className="m-0 grid gap-x-8 gap-y-3 sm:grid-cols-2">
-          {fields.map((field) => {
-            const cell = field.isNameField
-              ? { kind: 'text' as const, text: record.name }
-              : listCell(describe.apiName, record, field);
-            return (
-              <div key={field.apiName} className="border-b border-[#E5E5E5] pb-2">
+        {highlights.length > 0 && (
+          <dl
+            className="m-0 grid gap-x-6 gap-y-2 border-t border-[#E5E5E5] pt-3 sm:grid-cols-2 lg:grid-cols-4"
+            aria-label={t('highlights')}
+            data-testid="highlights"
+          >
+            {highlights.map((field) => (
+              <div key={field.apiName} className="min-w-0">
                 <dt className="text-xs text-[#5C5C5C]">{localizedLabel(field, locale)}</dt>
-                <dd className="m-0 min-h-5 whitespace-pre-wrap break-words text-sm">
-                  {cell.kind === 'record' ? (
-                    <Link href={cell.href} className="text-primary hover:underline">
-                      {cell.text}
-                    </Link>
-                  ) : cell.kind === 'external' ? (
-                    <a
-                      href={cell.href}
-                      className="text-primary hover:underline"
-                      {...(field.type === 'url'
-                        ? { target: '_blank', rel: 'noopener noreferrer' }
-                        : {})}
-                    >
-                      {cell.text}
-                    </a>
-                  ) : cell.kind === 'text' ? (
-                    cell.text
-                  ) : null}
+                <dd className="m-0 line-clamp-3 min-h-5 text-sm">
+                  <FieldValue objectApiName={describe.apiName} record={record} field={field} />
                 </dd>
               </div>
-            );
-          })}
+            ))}
+          </dl>
+        )}
+      </section>
+
+      {stageField && (
+        <StagePath
+          objectApiName={describe.apiName}
+          recordId={record.id}
+          field={stageField}
+          stored={storedStage(record)}
+          editable={canChangeStage(describe, stageField)}
+        />
+      )}
+
+      <section className={`${cardClass} px-5 py-4`} aria-labelledby="record-details-heading">
+        <h2 id="record-details-heading" className="m-0 mb-3 text-base font-bold">
+          {t('details')}
+        </h2>
+        <dl className="m-0 grid gap-x-8 gap-y-3 sm:grid-cols-2" data-testid="record-details">
+          {fields.map((field) => (
+            <div
+              key={field.apiName}
+              className="min-w-0 border-b border-[#E5E5E5] pb-2"
+              data-field={field.apiName}
+            >
+              <dt className="flex items-center gap-1 text-xs text-[#5C5C5C]">
+                <span>{label(field)}</span>
+                {field.helpText && <HelpTip id={`help-${field.apiName}`} text={field.helpText} />}
+              </dt>
+              <dd className="m-0 min-h-5 text-sm">
+                <FieldValue objectApiName={describe.apiName} record={record} field={field} />
+              </dd>
+            </div>
+          ))}
         </dl>
       </section>
 
@@ -114,6 +158,8 @@ export default async function RecordPage({ params }: Props) {
           </div>
         </dl>
       </section>
+
+      <UnbuiltSections />
     </div>
   );
 }

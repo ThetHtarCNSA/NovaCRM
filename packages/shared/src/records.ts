@@ -699,6 +699,8 @@ export interface RecordDescribeField extends RecordFieldMeta {
   /** The caller cannot change it (FLS read-only, computed type, auto-numbered record name). */
   readOnly: boolean;
   isNameField: boolean;
+  /** A custom field (field_definitions.is_custom). */
+  isCustom: boolean;
   /** Stored default (see defaultFieldValue()). */
   defaultValue: string | null;
   visibleLines: number | null;
