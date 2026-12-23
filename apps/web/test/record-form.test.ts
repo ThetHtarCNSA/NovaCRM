@@ -36,6 +36,7 @@ function field(
     required: false,
     readOnly: false,
     isNameField: false,
+    isCustom: apiName.endsWith('__c'),
     defaultValue: null,
     visibleLines: null,
     layoutOrder: order++,

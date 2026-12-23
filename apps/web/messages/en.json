@@ -442,7 +442,20 @@
     "updatedBy": "Last modified by",
     "userAt": "{name}, {at}",
     "edit": "Edit",
-    "saved": "\"{name}\" was saved"
+    "saved": "\"{name}\" was saved",
+    "delete": "Delete",
+    "highlights": "Highlights",
+    "customTag": "(Custom)"
+  },
+  "StagePath": {
+    "title": "Stage",
+    "closedStep": "Closed",
+    "complete": "(complete)",
+    "markComplete": "Mark Stage as Complete",
+    "markCurrent": "Mark as Current Stage",
+    "changed": "Stage changed to \"{stage}\"",
+    "closeTitle": "Select Closed Stage",
+    "closeDescription": "Choose how this opportunity closed."
   },
   "RecordForm": {
     "newTitle": "New {object}",

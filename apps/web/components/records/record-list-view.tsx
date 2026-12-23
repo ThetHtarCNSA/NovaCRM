@@ -2,7 +2,7 @@
 
 import type { RecordDetail, RecordListResponse, RecordObjectDescribe } from '@novacrm/shared';
 import { useLocale, useTranslations } from 'next-intl';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { StatusMessage, type Status } from '@/components/setup/status-message';
 import {
   buttonClass,
@@ -12,6 +12,7 @@ import {
   tableClass,
 } from '@/components/setup/styles';
 import { Link, useRouter } from '@/i18n/navigation';
+import { takeFlashMessage } from '@/lib/flash-message';
 import { localizedLabel, localizedPlural } from '@/lib/labels';
 import {
   type ListState,
@@ -54,6 +55,13 @@ export function RecordListView({ describe, state, page, reset }: Props) {
   const [status, setStatus] = useState<Status | null>(
     reset ? { kind: 'error', text: t('invalidState') } : null,
   );
+
+  // A message from the previous page (e.g. the record page after 削除).
+  useEffect(() => {
+    const flash = takeFlashMessage();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sessionStorage is client-only
+    if (flash) setStatus({ kind: 'success', text: flash });
+  }, []);
 
   const { permissions } = describe;
   const columns = describe.listColumns.flatMap((name) => {

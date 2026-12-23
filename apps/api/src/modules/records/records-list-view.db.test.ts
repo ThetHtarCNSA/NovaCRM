@@ -268,7 +268,13 @@ describe('GET /records/:object/describe', () => {
     ]);
 
     const field = (name: string) => d.fields.find((f) => f.apiName === name)!;
-    expect(field('Name')).toMatchObject({ isNameField: true, required: true, readOnly: false });
+    expect(field('Name')).toMatchObject({
+      isNameField: true,
+      isCustom: false,
+      required: true,
+      readOnly: false,
+    });
+    expect(field('Amount__c').isCustom).toBe(true);
     expect(field('Amount__c')).toMatchObject({ type: 'currency', required: true, sortable: true });
     expect(field('Notes__c')).toMatchObject({ visibleLines: 4, sortable: false });
     expect(field('Stage__c')).toMatchObject({ helpText: 'ステージ', layoutOrder: 0 });
@@ -330,6 +336,7 @@ describe('GET /records/:object/describe', () => {
     expect(d.listColumns[0]).toBe('Name');
     const account = d.fields.find((f) => f.apiName === 'Account');
     expect(account?.relatedObject?.apiName).toBe('Account');
+    expect(d.fields.every((f) => f.isCustom === false)).toBe(true);
   });
 
   it('404 for In Development objects (non-admins), unknown objects and other tenants', async () => {

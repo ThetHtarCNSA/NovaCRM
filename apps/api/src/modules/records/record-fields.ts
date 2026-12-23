@@ -11,6 +11,8 @@ export interface RecordField extends RecordFieldMeta {
   required: boolean;
   /** Maps to records.name (api_name "Name"). */
   isNameField: boolean;
+  /** field_definitions.is_custom (api_name ends in __c). */
+  isCustom: boolean;
   defaultValue: string | null;
   helpText: string | null;
   visibleLines: number | null;
@@ -91,6 +93,7 @@ export async function loadRecordFields(
       labelEn: r.label_en,
       required: r.required,
       isNameField: r.is_name_field,
+      isCustom: r.is_custom,
       defaultValue: r.default_value,
       helpText: r.help_text,
       visibleLines: r.visible_lines,
