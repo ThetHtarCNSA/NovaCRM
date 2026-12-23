@@ -75,6 +75,24 @@ const ja = {
   FIELD_FORMULA_UNKNOWN_FIELD: '数式で使われている項目「{name}」が存在しません。',
   FIELD_FORMULA_CIRCULAR: '数式が循環参照しています。',
   FIELD_FORMULA_TYPE: '数式の{position}文字目付近でデータ型が正しくありません。',
+  // Record values (records API)
+  FIELD_READ_ONLY: 'この項目は読み取り専用のため変更できません。',
+  FIELD_INVALID_NUMBER: '数値を入力してください（例: 1234.5）。',
+  FIELD_TOO_MANY_DIGITS: '整数部は{max}桁以内で入力してください。',
+  FIELD_TOO_MANY_DECIMALS: '小数点以下は{max}桁以内で入力してください。',
+  FIELD_INVALID_DATE: '日付は YYYY-MM-DD 形式で入力してください。',
+  FIELD_INVALID_DATETIME:
+    '日時はタイムゾーン付きの ISO 8601 形式で入力してください（例: 2026-12-23T09:00:00+09:00）。',
+  FIELD_INVALID_TIME: '時刻は HH:mm または HH:mm:ss 形式で入力してください。',
+  FIELD_INVALID_GEOLOCATION: '緯度は -90〜90、経度は -180〜180 の数値で入力してください。',
+  FIELD_INVALID_PICKLIST: '選択リストに定義されていない値です。',
+  FIELD_INACTIVE_PICKLIST: 'この選択肢は無効になっているため選択できません。',
+  FIELD_MASKED_VALUE:
+    'マスクされた値は保存できません。変更する場合は新しい値をそのまま入力してください。',
+  FIELD_NOT_SORTABLE: 'この項目では並べ替えできません。',
+  FIELD_NOT_FILTERABLE: 'この項目ではこの条件で絞り込みできません。',
+  FIELD_INVALID_CURSOR:
+    'ページ位置（cursor）が正しくありません。最初のページから取得し直してください。',
 } as const;
 
 export type MessageKey = keyof typeof ja;
@@ -143,6 +161,23 @@ const en: Record<MessageKey, string> = {
   FIELD_FORMULA_UNKNOWN_FIELD: 'The formula uses a field that does not exist: {name}.',
   FIELD_FORMULA_CIRCULAR: 'The formula refers to itself (circular reference).',
   FIELD_FORMULA_TYPE: 'Wrong data type in the formula near character {position}.',
+  FIELD_READ_ONLY: 'This field is read-only and cannot be changed.',
+  FIELD_INVALID_NUMBER: 'Enter a number (e.g. 1234.5).',
+  FIELD_TOO_MANY_DIGITS: 'Use at most {max} digits before the decimal point.',
+  FIELD_TOO_MANY_DECIMALS: 'Use at most {max} decimal places.',
+  FIELD_INVALID_DATE: 'Enter the date as YYYY-MM-DD.',
+  FIELD_INVALID_DATETIME:
+    'Enter the date/time in ISO 8601 with a time zone (e.g. 2026-12-23T09:00:00+09:00).',
+  FIELD_INVALID_TIME: 'Enter the time as HH:mm or HH:mm:ss.',
+  FIELD_INVALID_GEOLOCATION:
+    'Enter a latitude from -90 to 90 and a longitude from -180 to 180 as numbers.',
+  FIELD_INVALID_PICKLIST: 'This value is not defined in the picklist.',
+  FIELD_INACTIVE_PICKLIST: 'This picklist value is inactive and cannot be chosen.',
+  FIELD_MASKED_VALUE:
+    'A masked value cannot be saved. To change the value, enter the new value in full.',
+  FIELD_NOT_SORTABLE: 'Records cannot be sorted by this field.',
+  FIELD_NOT_FILTERABLE: 'This filter is not available for this field.',
+  FIELD_INVALID_CURSOR: 'The page cursor is not valid. Start again from the first page.',
 };
 
 const catalogs: Record<Locale, Record<MessageKey, string>> = { ja, en };

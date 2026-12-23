@@ -33,6 +33,8 @@ export interface ProfilesTable extends TenantScoped {
   description: string | null;
   is_admin: Generated<boolean>;
   is_system: Generated<boolean>;
+  /** May read Text (Encrypted) values in clear; others see them masked. */
+  view_encrypted_data: Generated<boolean>;
 }
 
 export interface RolesTable extends TenantScoped {

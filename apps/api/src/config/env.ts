@@ -20,6 +20,15 @@ const envSchema = z.object({
     .default(12),
   /** Lifetime of a "remember me" login (persistent cookie with Max-Age). */
   SESSION_REMEMBER_DAYS: z.coerce.number().int().positive().max(365).default(30),
+  /**
+   * AES-256-GCM key of Text (Encrypted) fields: 32 random bytes, base64.
+   * Changing it makes stored encrypted values unreadable.
+   */
+  ENCRYPTION_KEY: z
+    .string()
+    .refine((v) => Buffer.from(v, 'base64').length === 32 && /^[A-Za-z0-9+/]+={0,2}$/.test(v), {
+      message: 'must be 32 random bytes in base64 (see .env.example)',
+    }),
 });
 
 export type Env = z.infer<typeof envSchema>;

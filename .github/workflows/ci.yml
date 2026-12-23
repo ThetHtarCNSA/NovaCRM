@@ -42,6 +42,7 @@ jobs:
       DATABASE_URL: postgres://novacrm:novacrm@localhost:5432/novacrm
       DATABASE_APP_URL: postgres://novacrm_app:novacrm_app@localhost:5432/novacrm
       REDIS_URL: redis://localhost:6379
+      ENCRYPTION_KEY: Y2ktb25seS10aHJvd2F3YXkta2V5LW5vdmFjcm0tMzI=
     steps:
       - uses: actions/checkout@v4
 

@@ -1,0 +1,83 @@
+import type { RecordFieldMeta } from '@novacrm/shared';
+import type { Transaction } from 'kysely';
+import type { Database } from '../../database/database';
+import type { FieldAccess } from '../permissions/permission.service';
+
+/** A field of the object as the records API sees it (metadata + caller's FLS). */
+export interface RecordField extends RecordFieldMeta {
+  id: string;
+  labelJa: string;
+  labelEn: string;
+  required: boolean;
+  /** Maps to records.name (api_name "Name"). */
+  isNameField: boolean;
+  defaultValue: string | null;
+  /** Lookup / master-detail: the related object. */
+  relatedObjectId: string | null;
+  /** Unique or External ID (has a unique index on records). */
+  indexed: boolean;
+  visible: boolean;
+  readOnly: boolean;
+}
+
+/** Every field of an object in layout order, with picklist values and the caller's FLS. */
+export async function loadRecordFields(
+  trx: Transaction<Database>,
+  objectId: string,
+  access: Map<string, FieldAccess>,
+): Promise<RecordField[]> {
+  const rows = await trx
+    .selectFrom('field_definitions')
+    .selectAll()
+    .where('object_id', '=', objectId)
+    .orderBy('sort_order')
+    .orderBy('api_name')
+    .execute();
+  const picklistIds = rows
+    .filter((r) => r.type === 'picklist' || r.type === 'multi_picklist')
+    .map((r) => r.id);
+  const values =
+    picklistIds.length === 0
+      ? []
+      : await trx
+          .selectFrom('picklist_values')
+          .select(['field_id', 'api_name', 'label_ja', 'label_en', 'is_active', 'is_default'])
+          .where('field_id', 'in', picklistIds)
+          .orderBy('sort_order')
+          .orderBy('api_name')
+          .execute();
+
+  return rows.map((r) => {
+    const flags = access.get(r.id) ?? { visible: false, readOnly: true };
+    const related = r.config.related_object_id;
+    return {
+      id: r.id,
+      apiName: r.api_name,
+      type: r.type,
+      length: r.length,
+      decimalPlaces: r.decimal_places,
+      config: r.config,
+      picklistValues: values
+        .filter((v) => v.field_id === r.id)
+        .map((v) => ({
+          apiName: v.api_name,
+          labelJa: v.label_ja,
+          labelEn: v.label_en,
+          isActive: v.is_active,
+          isDefault: v.is_default,
+        })),
+      labelJa: r.label_ja,
+      labelEn: r.label_en,
+      required: r.required,
+      isNameField: r.is_name_field,
+      defaultValue: r.default_value,
+      relatedObjectId:
+        (r.type === 'lookup' || r.type === 'master_detail') && typeof related === 'string'
+          ? related
+          : null,
+      indexed: r.unique || r.external_id,
+      visible: flags.visible,
+      readOnly: flags.readOnly,
+    };
+  });
+}
