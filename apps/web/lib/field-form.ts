@@ -650,6 +650,23 @@ export function insertAtCursor(
   return { text: text.slice(0, from) + token + text.slice(to), cursor: from + token.length };
 }
 
+/** What insertIntoEditor() reads from the formula textarea. */
+export type CaretSource = Pick<HTMLTextAreaElement, 'selectionStart' | 'selectionEnd'>;
+
+/**
+ * Inserts `token` at the editor's current caret, read from the element when
+ * the button is clicked (never a position remembered earlier, which may be
+ * stale), replacing the selected text. `editor` null (not mounted yet) →
+ * end of text.
+ */
+export function insertIntoEditor(
+  editor: CaretSource | null,
+  text: string,
+  token: string,
+): { text: string; cursor: number } {
+  return insertAtCursor(text, editor?.selectionStart, editor?.selectionEnd, token);
+}
+
 /** Operators are inserted with spaces around them; brackets as they are. */
 export function operatorToken(op: string): string {
   return op === '(' || op === ')' ? op : ` ${op} `;

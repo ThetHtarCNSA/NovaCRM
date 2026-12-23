@@ -2,7 +2,7 @@
 
 import type { FieldSummary, FormulaCheckResponse } from '@novacrm/shared';
 import { useLocale, useTranslations } from 'next-intl';
-import { useId, useRef, useState } from 'react';
+import { type MouseEvent, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
   Select,
   SelectContent,
@@ -14,7 +14,7 @@ import { apiRequest } from '@/lib/api-error';
 import {
   FORMULA_OPERATORS,
   type FormulaReturnTypeKey,
-  insertAtCursor,
+  insertIntoEditor,
   operatorToken,
 } from '@/lib/field-form';
 import { localizedLabel } from '@/lib/labels';
@@ -36,6 +36,11 @@ type Props = {
 };
 
 type SyntaxResult = { ok: true } | { ok: false; message: string } | null;
+
+/** Keeps the focus (and so the caret) in the formula textarea when a button is pressed. */
+function keepEditorFocus(e: MouseEvent<HTMLButtonElement>) {
+  e.preventDefault();
+}
 
 /**
  * Formula editor of the wizard: Insert Field and operator buttons insert at
@@ -60,18 +65,31 @@ export function FormulaEditor({
   const [fieldToInsert, setFieldToInsert] = useState('');
   const [checking, setChecking] = useState(false);
   const [result, setResult] = useState<SyntaxResult>(null);
+  /** Caret to restore once the inserted text is in the textarea. */
+  const pendingCaret = useRef<{ text: string; cursor: number } | null>(null);
 
-  /** Inserts at the editor's cursor (its selection is kept while other controls have focus). */
+  // Runs right after React writes the new value into the textarea, in the
+  // same task as the click (no requestAnimationFrame: a late frame would move
+  // the caret back after the user, or a test, had already moved it).
+  useLayoutEffect(() => {
+    const el = editor.current;
+    const pending = pendingCaret.current;
+    if (!el || !pending || el.value !== pending.text) return;
+    pendingCaret.current = null;
+    el.focus();
+    el.setSelectionRange(pending.cursor, pending.cursor);
+  }, [value]);
+
+  /**
+   * Inserts at the caret the textarea has now (read at click time), replacing
+   * the selection; the caret then goes after the inserted text.
+   */
   function insert(token: string) {
     const el = editor.current;
-    const { text, cursor } = insertAtCursor(value, el?.selectionStart, el?.selectionEnd, token);
-    onChange(text);
+    const next = insertIntoEditor(el, value, token);
+    pendingCaret.current = next;
+    onChange(next.text);
     setResult(null);
-    requestAnimationFrame(() => {
-      if (!el) return;
-      el.focus();
-      el.setSelectionRange(cursor, cursor);
-    });
   }
 
   async function checkSyntax() {
@@ -129,6 +147,7 @@ export function FormulaEditor({
           type="button"
           className={cn(buttonClass, 'h-[38px]')}
           disabled={!fieldToInsert}
+          onMouseDown={keepEditorFocus}
           onClick={() => insert(fieldToInsert)}
         >
           {t('insert')}
@@ -142,6 +161,7 @@ export function FormulaEditor({
             type="button"
             className={cn(buttonClass, 'h-[30px] px-2.5 font-mono')}
             aria-label={t('insertOperator', { op })}
+            onMouseDown={keepEditorFocus}
             onClick={() => insert(operatorToken(op))}
           >
             {op}
