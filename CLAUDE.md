@@ -348,6 +348,32 @@ Screens: Login · Home dashboard · List (table + Kanban for Opportunity) · Rec
      (`rollup_pending_recalcs()`, SECURITY DEFINER). `POST /metadata/objects/:o/fields/:f/recalculate` (202).
      TODO: numeric **formula** fields as roll-up sources (M5 formula values), roll-up filter criteria,
      undelete must recalculate the masters.
+   - Note (from M5-C): formula values are **computed when records are read** (never stored):
+     `apps/api/src/modules/records/formula-values.ts` (`FormulaValues`, used by `toDetails()`, so
+     list, detail, related lists and write responses all have them). Cross-object references use
+     relationship names (custom `Account__c` → `Account__r`, standard `Account` stays `Account`,
+     `relationshipNameOf()`), e.g. `Company__r.Owner__r.Name`, at most
+     `FORMULA_MAX_RELATIONSHIP_DEPTH` = 5 levels **including** the levels of the formula fields used
+     (`FieldPathResolver` in `packages/shared/src/formula/field-paths.ts`: resolution, depth, cycles
+     across objects). The API loads only the metadata the formulas reach (`LoadedFormulaSchema` in
+     `formula-metadata.ts`) and the parent records **one query per relationship level** for the
+     whole page, in the request's RLS transaction, `is_deleted = false` (a deleted or missing parent
+     is blank). **System mode** (decided): parent fields are read whatever the caller's object
+     permissions / FLS; only the formula field's own FLS applies (the wizard warns about it).
+     Responses: numbers as decimal strings, `display` by return type and decimals (round half up);
+     a runtime error gives `{ value: null, display: '#Error!', error: { code, message } }` for that
+     field only. TODAY() / NOW() use Asia/Tokyo. Formula columns are not sortable / filterable (list
+     header tooltip). Deleting a field or object a formula reaches across a relationship → 409
+     `FIELD_IN_USE` / `OBJECT_IN_USE` (`crossObjectFormulas()`, reference type `formula`).
+     Insert Field picker: `GET /metadata/formula/fields/:objectApiName` (steps into lookups).
+   - Backlog (from M5-C, not scheduled in a milestone yet unless noted):
+     (a) **Owner / CreatedBy / LastModifiedBy as standard User lookups** (M6), so formulas can use
+         `Owner.Name` (today only custom lookups like `Owner__c` → `Owner__r` work);
+     (b) a **decimal library** so formulas compute with 18-digit precision (the evaluator uses JS
+         numbers today: exact to about 15 significant digits); adding it is a new dependency (ask);
+     (c) numeric **formula fields as roll-up sources** (see the M5-B TODO);
+     (d) changing a formula field's **return type** must re-check the formulas that use it,
+         on the same object and across relationships (see the M3-D TODO).
 6. Reports, global search, activities, notes, Kanban.
 7. Japanese/English polish, e2e tests, demo deploy (Render + Neon + Vercel).
 8. Production on AWS Tokyo (ap-northeast-1) — later, after approval.

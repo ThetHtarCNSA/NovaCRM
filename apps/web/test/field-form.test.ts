@@ -16,6 +16,8 @@ import {
   fieldReferencesOf,
   fieldTypeAvailability,
   formKeyOfPath,
+  formulaFieldPath,
+  hasCrossObjectReference,
   insertAtCursor,
   insertIntoEditor,
   insertableFields,
@@ -712,5 +714,23 @@ describe('helpers', () => {
     expect(fieldReferencesOf({ referencedBy: [null, { objectApiName: 'A' }] })).toEqual([]);
     const ref = { objectApiName: 'Account', fieldApiName: 'Count__c' };
     expect(fieldReferencesOf({ referencedBy: [ref] })).toEqual([ref]);
+  });
+});
+
+describe('cross-object formulas (Milestone 5-C)', () => {
+  it('hasCrossObjectReference: relationship paths, not numbers or text', () => {
+    expect(hasCrossObjectReference('Account__r.Name')).toBe(true);
+    expect(hasCrossObjectReference('1 + Company__r.Owner__r.Name')).toBe(true);
+    expect(hasCrossObjectReference('IF(x__c, Account.Name, "")')).toBe(true);
+    expect(hasCrossObjectReference('Amount__c * 1.5')).toBe(false);
+    expect(hasCrossObjectReference('"Account__r.Name" & Name')).toBe(false);
+    expect(hasCrossObjectReference("'a.b' & Name")).toBe(false);
+    expect(hasCrossObjectReference('Account__r.')).toBe(false);
+    expect(hasCrossObjectReference('')).toBe(false);
+  });
+
+  it('formulaFieldPath joins relationship names and the field', () => {
+    expect(formulaFieldPath([], 'Amount__c')).toBe('Amount__c');
+    expect(formulaFieldPath(['Company__r', 'Owner__r'], 'Name')).toBe('Company__r.Owner__r.Name');
   });
 });

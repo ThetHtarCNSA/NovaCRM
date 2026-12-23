@@ -6,6 +6,8 @@ import {
   type RollUpResultType,
 } from './field-types';
 import { FIELD_META_LIMITS } from './fields';
+import type { EvaluateFormulaResult } from './formula/evaluator';
+import { formulaDecimalPlaces, type FormulaReturnType, isNumericReturnType } from './formula/types';
 import type { ObjectPermissionFlags } from './permissions';
 
 /**
@@ -470,8 +472,9 @@ function toDms(value: number, positive: string, negative: string): string {
  * a picklist label in the locale, dates as "2027/03/31" (ja) or
  * "03/31/2027" (en), Date/Time values in the time zone (default Asia/Tokyo).
  * Dates and times are shown as stored (no time zone).
- * Lookups (record name) and encrypted text (mask) are filled in by the API;
- * formula and roll-up values are not computed yet (null).
+ * Formula values are shown like a field of their return type (decimal
+ * places: the field's, else 0 for currency and 2 for number / percent).
+ * Lookups (record name) and encrypted text (mask) are filled in by the API.
  */
 export function formatFieldValue(
   field: RecordFieldMeta,
@@ -486,7 +489,14 @@ export function formatFieldValue(
       if (!type) return null;
       return formatFieldValue({ ...field, type, rollUpResultType: undefined }, value, options);
     }
-    case 'formula':
+    case 'formula': {
+      const returnType = field.config.return_type as FormulaReturnType | undefined;
+      if (!returnType) return null;
+      const decimalPlaces = isNumericReturnType(returnType)
+        ? formulaDecimalPlaces(returnType, field.decimalPlaces)
+        : field.decimalPlaces;
+      return formatFieldValue({ ...field, type: returnType, decimalPlaces }, value, options);
+    }
     case 'lookup':
     case 'master_detail':
       return null;
@@ -659,10 +669,45 @@ export const recordWriteSchema = z.strictObject({
 export type RecordWriteInput = z.output<typeof recordWriteSchema>;
 
 export interface RecordFieldValue {
-  /** The stored value (encrypted text: masked unless the profile may view it). */
+  /**
+   * The stored value (encrypted text: masked unless the profile may view it).
+   * Formula fields: the computed value, stored-like (numbers as decimal strings).
+   */
   value: unknown;
-  /** Formatted for people in the request's locale; null when blank. */
+  /** Formatted for people in the request's locale; null when blank. "#Error!" for a formula error. */
   display: string | null;
+  /** Formula fields only: why the value could not be computed (display is "#Error!"). */
+  error?: { code: string; message: { ja: string; en: string } };
+}
+
+/** What a formula field shows when its value cannot be computed (Salesforce). */
+export const FORMULA_ERROR_DISPLAY = '#Error!';
+
+/** A number as a plain decimal string ("1234.5", never "1e+21"). */
+function plainDecimal(value: number): string {
+  const text = String(value);
+  if (!/e/i.test(text)) return text;
+  return value.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 20 });
+}
+
+/**
+ * The API value of a formula field from its evaluation: numbers become
+ * decimal strings like number fields, errors show "#Error!" (that field only).
+ */
+export function formulaResultValue(
+  field: RecordFieldMeta,
+  result: EvaluateFormulaResult,
+  options: DisplayOptions,
+): RecordFieldValue {
+  if (!result.ok) {
+    return {
+      value: null,
+      display: FORMULA_ERROR_DISPLAY,
+      error: { code: result.error.code, message: result.error.message },
+    };
+  }
+  const value = typeof result.value === 'number' ? plainDecimal(result.value) : result.value;
+  return { value, display: formatFieldValue(field, value, options) };
 }
 
 export interface RecordUserRef {

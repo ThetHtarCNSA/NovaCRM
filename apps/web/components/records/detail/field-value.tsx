@@ -1,4 +1,5 @@
 import type { RecordDescribeField, RecordDetail } from '@novacrm/shared';
+import { useLocale } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import { listCell } from '@/lib/record-list';
 import { sanitizeRichTextForDisplay } from '@/lib/rich-text';
@@ -17,6 +18,7 @@ type Props = {
  * masked by the API for profiles without "View Encrypted Data".
  */
 export function FieldValue({ objectApiName, record, field }: Props) {
+  const locale = useLocale();
   if (field.isNameField) return <span className="whitespace-pre-wrap">{record.name}</span>;
   if (field.type === 'rich_text_area') {
     const html = sanitizeRichTextForDisplay(record.fields[field.apiName]?.value);
@@ -51,5 +53,26 @@ export function FieldValue({ objectApiName, record, field }: Props) {
       );
     case 'text':
       return <span className="whitespace-pre-wrap break-words">{cell.text}</span>;
+    case 'error':
+      return <FormulaError text={cell.text} message={cell.message} locale={locale} />;
   }
+}
+
+/** "#Error!" of a formula field, with the reason on hover (and for screen readers). */
+export function FormulaError({
+  text,
+  message,
+  locale,
+}: {
+  text: string;
+  message: { ja: string; en: string };
+  locale: string;
+}) {
+  const reason = locale === 'en' ? message.en : message.ja;
+  return (
+    <span className="font-semibold text-destructive" title={reason} data-testid="formula-error">
+      {text}
+      <span className="sr-only"> ({reason})</span>
+    </span>
+  );
 }

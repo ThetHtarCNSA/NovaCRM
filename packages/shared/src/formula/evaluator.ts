@@ -1,12 +1,14 @@
 import type { BinaryExpression, FormulaNode, FunctionCall } from './ast';
 import { fail, type FormulaError, FormulaFailure } from './errors';
-import { type CheckedFormula, checkFormula } from './type-checker';
+import { FieldPathResolver, fieldKey } from './field-paths';
+import { type CheckedFormula, type CheckFormulaResult, checkFormula } from './type-checker';
 import { codePointLength } from './tokenizer';
 import {
   type BlankHandling,
   type FormulaFieldMeta,
   formulaDecimalPlaces,
   type FormulaReturnType,
+  type FormulaSchema,
   type FormulaType,
   formulaTypeOfField,
 } from './types';
@@ -41,7 +43,10 @@ import {
  * - Numeric results are rounded half-up to the field's decimal places.
  * - TODAY() and TEXT(date/time) use the time zone (default Asia/Tokyo).
  * - Runtime errors (division by zero, VALUE("abc"), date out of range) give an
- *   error result; the record shows the formula value as blank (#Error!).
+ *   error result; the record shows "#Error!" for that field.
+ * - Cross-object references (`Account__r.Name`) read the parent records the
+ *   caller gives through `parentRecord`; a missing parent (blank lookup,
+ *   deleted record) makes every field of it blank.
  */
 
 export interface EvaluateFormulaOptions {
@@ -55,6 +60,20 @@ export interface EvaluateFormulaOptions {
   now?: Date;
   /** Time zone of TODAY() and TEXT(date/time) (default Asia/Tokyo). */
   timeZone?: string;
+  /** API name of the object (needed for cross-object references). */
+  objectApiName?: string;
+  /** Fields of the related objects, for references like `Account__r.Name`. */
+  schema?: FormulaSchema;
+  /** Shared between evaluations of one request (keeps resolved metadata). */
+  resolver?: FieldPathResolver;
+  /**
+   * The record reached from the evaluated record through the lookup /
+   * master-detail fields `path` (API names, in order), as records.data with
+   * the record name as `Name`; null when blank, deleted or not loaded.
+   */
+  parentRecord?: (path: readonly string[]) => Readonly<Record<string, unknown>> | null;
+  /** Checked formulas of other formula fields (key: fieldKey()), shared between evaluations. */
+  checkedCache?: Map<string, CheckFormulaResult>;
 }
 
 /** Result value as stored: number, text, boolean, 'YYYY-MM-DD', ISO date/time, 'HH:mm:ss.SSS'. */
@@ -66,15 +85,30 @@ export type EvaluateFormulaResult =
 type Value = number | string | boolean | null;
 
 interface Context {
-  record: ReadonlyMap<string, unknown>;
-  fields: ReadonlyMap<string, FormulaFieldMeta>;
-  allFields: readonly FormulaFieldMeta[];
+  resolver: FieldPathResolver;
+  /** The evaluated record (keys in lower case). */
+  base: ReadonlyMap<string, unknown>;
   nowMs: number;
   timeZone: string;
-  /** Values of formula fields computed during this evaluation. */
+  parentRecord: EvaluateFormulaOptions['parentRecord'];
+  /** Records by lookup path (lower case, '.'-joined); null when missing. */
+  records: Map<string, ReadonlyMap<string, unknown> | null>;
+  checkedCache: Map<string, CheckFormulaResult>;
+  /** Values of formula fields computed during this evaluation (key: path + field). */
   formulaValues: Map<string, Value>;
   inProgress: Set<string>;
 }
+
+/** The record a part of the formula reads: the evaluated one (path []) or a parent. */
+interface Scope {
+  object: string;
+  /** Lookup field API names from the evaluated record. */
+  path: readonly string[];
+  record: ReadonlyMap<string, unknown>;
+}
+
+const lowerKeys = (data: Readonly<Record<string, unknown>>) =>
+  new Map(Object.entries(data).map(([k, v]) => [k.toLowerCase(), v]));
 
 const isBlank = (v: Value) => v === null || v === '';
 const truthy = (v: Value) => v === true;
@@ -84,6 +118,7 @@ class Evaluator {
     private readonly ctx: Context,
     private readonly types: ReadonlyMap<FormulaNode, FormulaType>,
     private readonly blankHandling: BlankHandling,
+    private readonly scope: Scope,
   ) {}
 
   private typeOf(node: FormulaNode): FormulaType {
@@ -112,13 +147,24 @@ class Evaluator {
   }
 
   private field(name: string): Value {
-    const key = name.toLowerCase();
-    const field = this.ctx.fields.get(key)!;
+    const resolved = this.ctx.resolver.resolve(this.scope.object, name);
+    // Checked before evaluation; never fails here.
+    if ('error' in resolved) return null;
+    const { field, relationships } = resolved;
     const type = formulaTypeOfField(field) ?? 'null';
-    const value =
-      field.type === 'formula'
-        ? formulaFieldValue(this.ctx, field)
-        : readValue(this.ctx.record.get(key), type, field.type === 'percent');
+    let scope: Scope | null = this.scope;
+    if (relationships.length > 0) {
+      const path = [...this.scope.path, ...relationships.map((r) => r.apiName)];
+      const record = recordAt(this.ctx, path);
+      scope = record ? { object: resolved.objectApiName, path, record } : null;
+    }
+    let value: Value;
+    if (scope === null) value = type === 'boolean' ? false : null;
+    else if (field.type === 'formula') value = formulaFieldValue(this.ctx, scope, field);
+    else {
+      const raw = scope.record.get(field.apiName.toLowerCase());
+      value = readValue(raw, type, field.type === 'percent');
+    }
     if (value === null && type === 'number' && this.blankHandling === 'zero') return 0;
     return value;
   }
@@ -348,20 +394,53 @@ function readValue(raw: unknown, type: FormulaType, isPercent: boolean): Value {
   }
 }
 
-/** Value of another formula field (computed once per evaluation, rounded like its stored value). */
-function formulaFieldValue(ctx: Context, field: FormulaFieldMeta): Value {
-  const key = field.apiName.toLowerCase();
+/**
+ * The record at a lookup path (parents are read once per evaluation), or
+ * null when a lookup on the way is blank or its record is missing.
+ */
+function recordAt(ctx: Context, path: readonly string[]): ReadonlyMap<string, unknown> | null {
+  if (path.length === 0) return ctx.base;
+  const key = path.join('.').toLowerCase();
+  if (!ctx.records.has(key)) {
+    const from = recordAt(ctx, path.slice(0, -1));
+    const id = from?.get(path.at(-1)!.toLowerCase());
+    const data = typeof id === 'string' && id !== '' ? (ctx.parentRecord?.(path) ?? null) : null;
+    ctx.records.set(key, data ? lowerKeys(data) : null);
+  }
+  return ctx.records.get(key)!;
+}
+
+/** The checked formula of a formula field (checked once per cache). */
+function checkedFormulaOf(
+  ctx: Context,
+  object: string,
+  field: FormulaFieldMeta,
+): CheckFormulaResult {
+  const key = fieldKey(object, field.apiName);
+  let checked = ctx.checkedCache.get(key);
+  if (!checked) {
+    checked = checkFormula(field.formula ?? '', {
+      fields: [...(ctx.resolver.fieldsOf(object)?.values() ?? [])],
+      objectApiName: object,
+      resolver: ctx.resolver,
+      returnType: field.returnType,
+    });
+    ctx.checkedCache.set(key, checked);
+  }
+  return checked;
+}
+
+/** Value of another formula field (computed once per record and evaluation, rounded like its stored value). */
+function formulaFieldValue(ctx: Context, scope: Scope, field: FormulaFieldMeta): Value {
+  const key = `${scope.path.join('.')}|${field.apiName}`.toLowerCase();
   if (ctx.formulaValues.has(key)) return ctx.formulaValues.get(key)!;
   // Cycles are refused when formulas are saved; never loop on old data.
   if (ctx.inProgress.has(key) || !field.returnType) return null;
   ctx.inProgress.add(key);
   try {
-    const checked = checkFormula(field.formula ?? '', {
-      fields: ctx.allFields,
-      returnType: field.returnType,
-    });
+    const checked = checkedFormulaOf(ctx, scope.object, field);
     if (!checked.ok) return null;
-    let value = new Evaluator(ctx, checked.types, field.blankHandling ?? 'zero').evaluate(
+    let value = new Evaluator(ctx, checked.types, field.blankHandling ?? 'zero', scope).evaluate(
       checked.ast,
     );
     if (typeof value === 'number' && checked.resultType === 'number') {
@@ -413,19 +492,27 @@ export function evaluateCheckedFormula(
   record: Readonly<Record<string, unknown>>,
   options: EvaluateFormulaOptions,
 ): EvaluateFormulaResult {
+  const object = options.objectApiName ?? options.resolver?.baseObject ?? '';
+  const base = lowerKeys(record);
   const ctx: Context = {
-    record: new Map(Object.entries(record).map(([k, v]) => [k.toLowerCase(), v])),
-    fields: new Map(options.fields.map((f) => [f.apiName.toLowerCase(), f])),
-    allFields: options.fields,
+    base,
+    resolver: options.resolver ?? new FieldPathResolver(object, options.fields, options.schema),
     nowMs: (options.now ?? new Date()).getTime(),
     timeZone: options.timeZone ?? DEFAULT_FORMULA_TIME_ZONE,
+    parentRecord: options.parentRecord,
+    records: new Map(),
+    checkedCache: options.checkedCache ?? new Map(),
     formulaValues: new Map(),
     inProgress: new Set(),
   };
+  const scope: Scope = { object, path: [], record: base };
   try {
-    const value = new Evaluator(ctx, checked.types, options.blankHandling ?? 'zero').evaluate(
-      checked.ast,
-    );
+    const value = new Evaluator(
+      ctx,
+      checked.types,
+      options.blankHandling ?? 'zero',
+      scope,
+    ).evaluate(checked.ast);
     return { ok: true, value: output(value, checked.resultType, options) };
   } catch (error) {
     if (error instanceof FormulaFailure) return { ok: false, error: error.error };
@@ -439,7 +526,13 @@ export function evaluateFormula(
   record: Readonly<Record<string, unknown>>,
   options: EvaluateFormulaOptions,
 ): EvaluateFormulaResult {
-  const checked = checkFormula(formula, { fields: options.fields, returnType: options.returnType });
+  const checked = checkFormula(formula, {
+    fields: options.fields,
+    objectApiName: options.objectApiName,
+    schema: options.schema,
+    resolver: options.resolver,
+    returnType: options.returnType,
+  });
   if (!checked.ok) return checked;
   return evaluateCheckedFormula(checked, record, options);
 }

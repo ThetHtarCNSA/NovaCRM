@@ -23,6 +23,9 @@ export const FORMULA_ERROR_CODES = [
   'FORMULA_UNKNOWN_FUNCTION',
   // Field references and types (type checker)
   'FORMULA_UNKNOWN_FIELD',
+  'FORMULA_UNKNOWN_RELATIONSHIP',
+  'FORMULA_RELATIONSHIP_NAME_REQUIRED',
+  'FORMULA_RELATIONSHIP_TOO_DEEP',
   'FORMULA_FIELD_NOT_ALLOWED',
   'FORMULA_PICKLIST_NOT_ALLOWED',
   'FORMULA_ARG_COUNT',
@@ -108,6 +111,18 @@ const MESSAGES: Record<FormulaErrorCode, LocalizedText> = {
   FORMULA_UNKNOWN_FIELD: {
     ja: '項目「{name}」は存在しません。',
     en: 'Unknown field {name}.',
+  },
+  FORMULA_UNKNOWN_RELATIONSHIP: {
+    ja: 'リレーション「{name}」は{object}に存在しません。',
+    en: 'Unknown relationship {name} on {object}.',
+  },
+  FORMULA_RELATIONSHIP_NAME_REQUIRED: {
+    ja: '関連レコードの項目を参照するには「{name}」ではなく「{expected}」を使用してください。',
+    en: 'Use {expected} (not {name}) to reach fields of the related record.',
+  },
+  FORMULA_RELATIONSHIP_TOO_DEEP: {
+    ja: '「{name}」: リレーションは {max} 階層までしか参照できません（他の数式項目を経由する場合も含みます）。',
+    en: '{name}: a formula can span at most {max} relationship levels (other formula fields included).',
   },
   FORMULA_FIELD_NOT_ALLOWED: {
     ja: '項目「{name}」（{type}）は数式で使用できません。',

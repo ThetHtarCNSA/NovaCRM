@@ -24,7 +24,9 @@ import {
   recordPath,
   sortState,
 } from '@/lib/record-list';
+import { FormulaError } from './detail/field-value';
 import { DeleteRecordDialog } from './delete-record-dialog';
+import { HelpTip } from './help-tip';
 import { RecordFormDialog } from './form/record-form-dialog';
 import { ObjectIcon } from './object-icon';
 
@@ -147,6 +149,14 @@ export function RecordListView({ describe, state, page, reset }: Props) {
                           </span>
                         )}
                       </Link>
+                    ) : field.type === 'formula' ? (
+                      <span className="inline-flex items-center gap-1">
+                        {label}
+                        <HelpTip
+                          id={`column-tip-${field.apiName}`}
+                          text={t('formulaNotSortable')}
+                        />
+                      </span>
                     ) : (
                       label
                     )}
@@ -193,6 +203,8 @@ export function RecordListView({ describe, state, page, reset }: Props) {
                       </a>
                     ) : cell.kind === 'text' ? (
                       cell.text
+                    ) : cell.kind === 'error' ? (
+                      <FormulaError text={cell.text} message={cell.message} locale={locale} />
                     ) : null;
                   return field.isNameField ? (
                     <th key={field.apiName} scope="row" className="font-semibold">

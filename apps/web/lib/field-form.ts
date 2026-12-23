@@ -797,3 +797,20 @@ export function fieldPath(objectApiName: string, fieldApiName: string, suffix = 
 export function newFieldPath(objectApiName: string): string {
   return `${SETUP_OBJECTS_PATH}/${encodeURIComponent(objectApiName)}/fields/new`;
 }
+
+/** Relationship levels the Insert Field picker can step into (FORMULA_MAX_RELATIONSHIP_DEPTH). */
+export { FORMULA_MAX_RELATIONSHIP_DEPTH } from '@novacrm/shared';
+
+/**
+ * Whether a formula (even an unfinished one) reads fields of related records
+ * (`Account__r.Name`): text in quotes is ignored.
+ */
+export function hasCrossObjectReference(formula: string): boolean {
+  const code = formula.replace(/"(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?/g, '""');
+  return /(?:^|[^A-Za-z0-9_.])[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_]/.test(code);
+}
+
+/** The text the picker inserts: `Account__r.Owner__r.Name` (relationship names, then the field). */
+export function formulaFieldPath(relationships: readonly string[], fieldApiName: string): string {
+  return [...relationships, fieldApiName].join('.');
+}

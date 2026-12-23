@@ -9,7 +9,7 @@ import { fail } from './errors';
  *
  * Tokens: numbers (`12`, `3.5`, `.5`), strings (`"…"` or `'…'` with `\"`,
  * `\'`, `\\`, `\n`, `\t`, `\r` escapes), identifiers (functions, fields,
- * TRUE / FALSE / NULL), operators and `( ) ,`. Full-width punctuation that a
+ * field paths across relationships like `Account__r.Name`, TRUE / FALSE / NULL), operators and `( ) ,`. Full-width punctuation that a
  * Japanese IME produces (（ ） ＝ …) is reported with its half-width form.
  */
 
@@ -123,7 +123,12 @@ export function tokenize(formula: string): Token[] {
     }
 
     if (isIdentStart(c)) {
-      while (isIdentPart(chars[i])) i += 1;
+      // A field path across relationships is one identifier: Account__r.Owner__r.Name
+      for (;;) {
+        while (isIdentPart(chars[i])) i += 1;
+        if (chars[i] !== '.' || !isIdentStart(chars[i + 1])) break;
+        i += 1;
+      }
       tokens.push({ kind: 'identifier', text: chars.slice(start, i).join(''), start, end: i });
       continue;
     }

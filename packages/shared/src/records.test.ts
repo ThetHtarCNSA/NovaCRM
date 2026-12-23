@@ -5,6 +5,7 @@ import {
   decimalDigits,
   defaultFieldValue,
   formatFieldValue,
+  formulaResultValue,
   formatUserName,
   isFilterSupported,
   looksMaskedValue,
@@ -416,5 +417,66 @@ describe('pickListColumns', () => {
 
   it('works without a visible record name', () => {
     expect(pickListColumns([f('X__c', 'url', 0)])).toEqual(['X__c']);
+  });
+});
+
+describe('formula values (Milestone 5-C)', () => {
+  const formula = (returnType: string, decimalPlaces: number | null = null) =>
+    meta('formula', { decimalPlaces, config: { return_type: returnType } });
+  const ja = { locale: 'ja' as const };
+  const en = { locale: 'en' as const };
+
+  it('are shown like a field of the return type', () => {
+    expect(formatFieldValue(formula('currency'), '1234', ja)).toBe('¥1,234');
+    expect(formatFieldValue(formula('number'), '3', ja)).toBe('3.00');
+    expect(formatFieldValue(formula('number', 0), '3', ja)).toBe('3');
+    expect(formatFieldValue(formula('percent'), '12.5', ja)).toBe('12.50%');
+    expect(formatFieldValue(formula('date'), '2027-03-31', ja)).toBe('2027/03/31');
+    expect(formatFieldValue(formula('date'), '2027-03-31', en)).toBe('03/31/2027');
+    expect(formatFieldValue(formula('checkbox'), true, ja)).toBe('はい');
+    expect(formatFieldValue(formula('checkbox'), false, en)).toBe('No');
+    expect(formatFieldValue(formula('time'), '09:05:00.000', ja)).toBe('09:05');
+    expect(formatFieldValue(formula('text'), 'abc', ja)).toBe('abc');
+    expect(
+      formatFieldValue(formula('datetime'), '2026-12-21T15:30:00.000Z', {
+        locale: 'ja',
+        timeZone: 'Asia/Tokyo',
+      }),
+    ).toBe('2026/12/22 00:30');
+  });
+
+  it('display rounding is half up (1.005 → 1.01)', () => {
+    expect(formatFieldValue(formula('number', 2), '1.005', ja)).toBe('1.01');
+    expect(formatFieldValue(formula('number', 2), '-1.005', ja)).toBe('-1.01');
+    expect(formatFieldValue(formula('currency'), '2.5', ja)).toBe('¥3');
+  });
+
+  it('formulaResultValue: numbers as decimal strings, blanks as null, errors as #Error!', () => {
+    expect(formulaResultValue(formula('currency'), { ok: true, value: 1500 }, ja)).toEqual({
+      value: '1500',
+      display: '¥1,500',
+    });
+    expect(formulaResultValue(formula('number'), { ok: true, value: 1e21 }, ja).value).toBe(
+      '1000000000000000000000',
+    );
+    expect(formulaResultValue(formula('text'), { ok: true, value: null }, ja)).toEqual({
+      value: null,
+      display: null,
+    });
+    const message = { ja: '0 で除算しています。', en: 'Division by zero.' };
+    expect(
+      formulaResultValue(
+        formula('number'),
+        {
+          ok: false,
+          error: { code: 'FORMULA_DIVIDE_BY_ZERO', position: 0, length: 1, params: {}, message },
+        },
+        ja,
+      ),
+    ).toEqual({
+      value: null,
+      display: '#Error!',
+      error: { code: 'FORMULA_DIVIDE_BY_ZERO', message },
+    });
   });
 });

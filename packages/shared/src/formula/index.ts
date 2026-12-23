@@ -14,3 +14,4 @@ export { fieldReferences, parseFormula, type ParseResult } from './parser';
 export { codePointLength, FORMULA_MAX_DEPTH, FULLWIDTH_CHARACTERS } from './tokenizer';
 export * from './type-checker';
 export * from './types';
+export * from './field-paths';

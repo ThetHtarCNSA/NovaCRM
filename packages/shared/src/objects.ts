@@ -482,5 +482,6 @@ export interface ObjectReference {
   fieldApiName: string;
   fieldLabelJa: string;
   fieldLabelEn: string;
-  type: 'lookup' | 'master_detail' | 'roll_up_summary';
+  /** formula: a formula reads the object's records through a relationship. */
+  type: 'lookup' | 'master_detail' | 'roll_up_summary' | 'formula';
 }

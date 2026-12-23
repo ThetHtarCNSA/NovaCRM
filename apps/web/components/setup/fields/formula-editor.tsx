@@ -1,8 +1,8 @@
 'use client';
 
-import type { FieldSummary, FormulaCheckResponse } from '@novacrm/shared';
+import type { FieldSummary, FormulaCheckResponse, FormulaPickerObject } from '@novacrm/shared';
 import { useLocale, useTranslations } from 'next-intl';
-import { type MouseEvent, useId, useLayoutEffect, useRef, useState } from 'react';
+import { type MouseEvent, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
   Select,
   SelectContent,
@@ -12,8 +12,11 @@ import {
 } from '@/components/ui/select';
 import { apiRequest } from '@/lib/api-error';
 import {
+  FORMULA_MAX_RELATIONSHIP_DEPTH,
   FORMULA_OPERATORS,
+  formulaFieldPath,
   type FormulaReturnTypeKey,
+  hasCrossObjectReference,
   insertIntoEditor,
   operatorToken,
 } from '@/lib/field-form';
@@ -37,6 +40,15 @@ type Props = {
 
 type SyntaxResult = { ok: true } | { ok: false; message: string } | null;
 
+/** One step of the Insert Field picker into a related object. */
+type PickerStep = {
+  relationshipName: string;
+  object: { apiName: string; labelJa: string; labelEn: string };
+};
+
+/** Select values of relationship entries (field API names never contain ">"). */
+const STEP_PREFIX = '>';
+
 /** Keeps the focus (and so the caret) in the formula textarea when a button is pressed. */
 function keepEditorFocus(e: MouseEvent<HTMLButtonElement>) {
   e.preventDefault();
@@ -46,6 +58,10 @@ function keepEditorFocus(e: MouseEvent<HTMLButtonElement>) {
  * Formula editor of the wizard: Insert Field and operator buttons insert at
  * the cursor (replacing the selection), and Check Syntax runs the shared
  * formula engine on the API (fields of the object, return type, cycles).
+ * The Insert Field picker steps into related objects through lookups /
+ * master-details ("会社 >"), up to 5 levels, and inserts the path
+ * (`Company__r.Owner__r.Name`). A formula reading related records shows a
+ * warning: those values are visible to everyone who can see the formula.
  */
 export function FormulaEditor({
   objectApiName,
@@ -63,6 +79,57 @@ export function FormulaEditor({
   const ids = useId();
   const editor = useRef<HTMLTextAreaElement>(null);
   const [fieldToInsert, setFieldToInsert] = useState('');
+  const [steps, setSteps] = useState<PickerStep[]>([]);
+  /** Picker data by object API name (missing while loading). */
+  const [objects, setObjects] = useState<Record<string, FormulaPickerObject>>({});
+  const currentObject = steps.at(-1)?.object.apiName ?? objectApiName;
+  const current = objects[currentObject];
+
+  /** Objects requested already (each is fetched once). */
+  const requested = useRef(new Set<string>());
+  useEffect(() => {
+    if (requested.current.has(currentObject)) return;
+    requested.current.add(currentObject);
+    void apiRequest<FormulaPickerObject>(
+      'GET',
+      `/metadata/formula/fields/${encodeURIComponent(currentObject)}`,
+      { locale },
+    ).then((res) => {
+      if (res.ok) setObjects((o) => ({ ...o, [currentObject]: res.data }));
+      // Ask again next time when it failed.
+      else requested.current.delete(currentObject);
+    });
+  }, [currentObject, locale]);
+
+  /** Fields offered at this level: the object's own list at the top, the API's below. */
+  const levelFields =
+    steps.length === 0
+      ? fields.map((f) => ({ apiName: f.apiName, labelJa: f.labelJa, labelEn: f.labelEn }))
+      : (current?.fields ?? []);
+  const relationships =
+    steps.length < FORMULA_MAX_RELATIONSHIP_DEPTH
+      ? (current?.fields ?? []).filter((f) => f.relationshipName && f.relatedObject)
+      : [];
+
+  function choose(value: string) {
+    if (!value.startsWith(STEP_PREFIX)) {
+      setFieldToInsert(value);
+      return;
+    }
+    const rel = relationships.find((f) => f.relationshipName === value.slice(STEP_PREFIX.length));
+    if (rel?.relationshipName && rel.relatedObject) {
+      setSteps((s) => [
+        ...s,
+        { relationshipName: rel.relationshipName!, object: rel.relatedObject! },
+      ]);
+    }
+    setFieldToInsert('');
+  }
+
+  function backTo(level: number) {
+    setSteps((s) => s.slice(0, level));
+    setFieldToInsert('');
+  }
   const [checking, setChecking] = useState(false);
   const [result, setResult] = useState<SyntaxResult>(null);
   /** Caret to restore once the inserted text is in the textarea. */
@@ -123,20 +190,70 @@ export function FormulaEditor({
   }
 
   const shown: SyntaxResult = result ?? (saveError ? { ok: false, message: saveError } : null);
+  const rootLabel = localizedLabel(
+    objects[objectApiName] ?? { labelJa: objectApiName, labelEn: objectApiName },
+    locale,
+  );
 
   return (
     <div className="col-span-full flex flex-col gap-3">
+      {steps.length > 0 && (
+        <nav aria-label={t('insertFieldPath')} data-testid="formula-picker-path">
+          <ol className="m-0 flex list-none flex-wrap items-center gap-1 p-0 text-[13px]">
+            <li>
+              <button
+                type="button"
+                className="text-primary hover:underline"
+                onMouseDown={keepEditorFocus}
+                onClick={() => backTo(0)}
+              >
+                {rootLabel}
+              </button>
+            </li>
+            {steps.map((step, i) => (
+              <li key={`${i}-${step.relationshipName}`} className="flex items-center gap-1">
+                <span aria-hidden="true">›</span>
+                {i === steps.length - 1 ? (
+                  <span aria-current="location" className="font-semibold">
+                    {localizedLabel(step.object, locale)} ({step.relationshipName})
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="text-primary hover:underline"
+                    onMouseDown={keepEditorFocus}
+                    onClick={() => backTo(i + 1)}
+                  >
+                    {localizedLabel(step.object, locale)} ({step.relationshipName})
+                  </button>
+                )}
+              </li>
+            ))}
+          </ol>
+        </nav>
+      )}
       <div className="flex flex-wrap items-end gap-2">
         <FormField id={`${ids}-insert`} label={t('insertField')} className="flex-[1_1_240px]">
           {(props) => (
-            <Select value={fieldToInsert} onValueChange={setFieldToInsert}>
+            <Select value={fieldToInsert} onValueChange={choose}>
               <SelectTrigger {...props} className={selectTriggerClass}>
                 <SelectValue placeholder={t('select')} />
               </SelectTrigger>
               <SelectContent>
-                {fields.map((f) => (
+                {levelFields.map((f) => (
                   <SelectItem key={f.apiName} value={f.apiName}>
                     {localizedLabel(f, locale)} ({f.apiName})
+                  </SelectItem>
+                ))}
+                {relationships.map((f) => (
+                  <SelectItem
+                    key={`${STEP_PREFIX}${f.relationshipName}`}
+                    value={`${STEP_PREFIX}${f.relationshipName}`}
+                  >
+                    {t('stepInto', {
+                      object: localizedLabel(f.relatedObject!, locale),
+                      name: f.relationshipName!,
+                    })}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -148,7 +265,14 @@ export function FormulaEditor({
           className={cn(buttonClass, 'h-[38px]')}
           disabled={!fieldToInsert}
           onMouseDown={keepEditorFocus}
-          onClick={() => insert(fieldToInsert)}
+          onClick={() =>
+            insert(
+              formulaFieldPath(
+                steps.map((s) => s.relationshipName),
+                fieldToInsert,
+              ),
+            )
+          }
         >
           {t('insert')}
         </button>
@@ -192,6 +316,16 @@ export function FormulaEditor({
           />
         )}
       </FormField>
+
+      {hasCrossObjectReference(value) && (
+        <p
+          role="note"
+          data-testid="formula-cross-object-warning"
+          className="m-0 rounded-md border border-[#FE9339] bg-[#FEF1E6] px-3 py-2 text-[13px] text-[#3E3E3C]"
+        >
+          {t('crossObjectWarning')}
+        </p>
+      )}
 
       <div className="flex flex-wrap items-center gap-2.5">
         <button
