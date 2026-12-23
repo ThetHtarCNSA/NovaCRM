@@ -17,6 +17,7 @@ import {
   fieldTypeAvailability,
   formKeyOfPath,
   insertAtCursor,
+  insertIntoEditor,
   insertableFields,
   isFieldFormChanged,
   mustBeInLayout,
@@ -536,6 +537,55 @@ describe('formula editor', () => {
   it('never focused / out of range → end of text', () => {
     expect(insertAtCursor('AB', null, null, 'X')).toEqual({ text: 'ABX', cursor: 3 });
     expect(insertAtCursor('AB', 99, 99, 'X')).toEqual({ text: 'ABX', cursor: 3 });
+  });
+
+  describe('insertIntoEditor reads the caret from the editor at insert time', () => {
+    const caret = (selectionStart: number, selectionEnd = selectionStart) => ({
+      selectionStart,
+      selectionEnd,
+    });
+
+    it('caret at the start', () => {
+      expect(insertIntoEditor(caret(0), ' * 2', 'Amount__c')).toEqual({
+        text: 'Amount__c * 2',
+        cursor: 9,
+      });
+    });
+
+    it('caret in the middle', () => {
+      expect(insertIntoEditor(caret(9), 'Amount__c * 2', ' + ')).toEqual({
+        text: 'Amount__c +  * 2',
+        cursor: 12,
+      });
+    });
+
+    it('caret at the end', () => {
+      expect(insertIntoEditor(caret(13), 'Amount__c * 2', ' + ')).toEqual({
+        text: 'Amount__c * 2 + ',
+        cursor: 16,
+      });
+    });
+
+    it('a selection is replaced', () => {
+      expect(insertIntoEditor(caret(12, 13), 'Amount__c * 2', 'Tax__c')).toEqual({
+        text: 'Amount__c * Tax__c',
+        cursor: 18,
+      });
+    });
+
+    it('the caret moved since the last insert: the current one is used', () => {
+      // Insert Field at the start leaves the caret after the field (9)...
+      const editor = caret(0);
+      const first = insertIntoEditor(editor, ' * 2', 'Amount__c');
+      editor.selectionStart = editor.selectionEnd = first.cursor;
+      // ...then the user presses End: the operator goes to the end, not to 9.
+      editor.selectionStart = editor.selectionEnd = first.text.length;
+      expect(insertIntoEditor(editor, first.text, ' + ').text).toBe('Amount__c * 2 + ');
+    });
+
+    it('no editor yet → end of text', () => {
+      expect(insertIntoEditor(null, 'A', 'B')).toEqual({ text: 'AB', cursor: 2 });
+    });
   });
 
   it('operators get spaces, brackets do not', () => {

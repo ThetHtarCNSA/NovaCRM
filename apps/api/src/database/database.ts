@@ -4,7 +4,7 @@ import { Pool } from 'pg';
 
 /**
  * Kysely database schema. Tables are added here as migrations create them.
- * Dynamic record fields live in `records.data` (jsonb, Milestone 4).
+ * Dynamic record fields live in `records.data` (jsonb, keyed by field api_name).
  */
 
 /** created_at / updated_at: set by the database (default + trigger). */
@@ -113,6 +113,28 @@ export interface FieldDefinitionsTable extends TenantScoped {
   in_layout: Generated<boolean>;
   /** Type-specific settings (see splitFieldSettings in @novacrm/shared). */
   config: ColumnType<Record<string, unknown>, string | undefined, string>;
+  /** Next number of a custom auto_number field (bigint: pg returns a string). */
+  auto_number_next: ColumnType<string | null, string | null | undefined, string | null>;
+}
+
+/**
+ * One record of any object. Field values are in `data` keyed by field
+ * api_name; the record-name field is the `name` column. created_at /
+ * updated_at default to now(); RecordsService sets updated_at on changes
+ * (there is no trigger, see migration 0008).
+ */
+export interface RecordsTable {
+  id: Generated<string>;
+  tenant_id: string;
+  object_id: string;
+  name: string;
+  owner_id: string;
+  data: ColumnType<Record<string, unknown>, string | undefined, string>;
+  created_by: string;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_by: string;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+  is_deleted: Generated<boolean>;
 }
 
 export interface PicklistValuesTable extends TenantScoped {
@@ -180,6 +202,7 @@ export interface Database {
   object_permissions: ObjectPermissionsTable;
   field_permissions: FieldPermissionsTable;
   sessions: SessionsTable;
+  records: RecordsTable;
 }
 
 export function createDatabase(connectionString: string, maxConnections = 10): Kysely<Database> {

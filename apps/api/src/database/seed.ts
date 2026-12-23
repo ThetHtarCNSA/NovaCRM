@@ -12,6 +12,7 @@ import {
   STANDARD_PROFILES,
 } from '../modules/tenants/provision-tenant';
 import { createDatabase } from './database';
+import { seedSampleRecords } from './seed-records';
 import { withTenant } from './tenant-context';
 
 const DEMO_PASSWORD = 'demo1234';
@@ -63,9 +64,9 @@ async function main(): Promise<void> {
 
     const passwordHash = await hashPassword(DEMO_PASSWORD);
 
-    await withTenant(db, tenant.id, async (trx) => {
+    const recordCounts = await withTenant(db, tenant.id, async (trx) => {
       // Standard profiles, standard objects and default object permissions.
-      const { profileIds } = await provisionTenant(trx, tenant.id);
+      const { profileIds, objectIds } = await provisionTenant(trx, tenant.id);
 
       const roleIds = new Map<string, string>();
       let parentId: string | null = null;
@@ -86,10 +87,11 @@ async function main(): Promise<void> {
         parentId = row.id;
       }
 
+      const userIds = new Map<string, string>();
       for (const u of USERS) {
         const profileId = profileIds.get(u.profile)!;
         const roleId = roleIds.get(u.role)!;
-        await trx
+        const user = await trx
           .insertInto('users')
           .values({
             tenant_id: tenant.id,
@@ -109,8 +111,16 @@ async function main(): Promise<void> {
               failed_login_count: 0,
             }),
           )
-          .execute();
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        userIds.set(u.email, user.id);
       }
+
+      // Sample accounts, contacts, leads and opportunities (skipped when present).
+      return seedSampleRecords(trx, tenant.id, objectIds, {
+        admin: userIds.get('admin@example.co.jp')!,
+        rep: userIds.get('user@example.co.jp')!,
+      });
     });
 
     console.log(`Seeded tenant "Demo株式会社" (${tenant.id})`);
@@ -118,6 +128,8 @@ async function main(): Promise<void> {
     console.log(`  objects:  ${STANDARD_OBJECTS.map((o) => o.label_en).join(', ')}`);
     console.log(`  roles:    ${ROLES.map((r) => r.label_en).join(' > ')}`);
     console.log(`  users:    ${USERS.map((u) => u.email).join(', ')} / ${DEMO_PASSWORD}`);
+    const added = Object.entries(recordCounts).map(([o, n]) => `${o} ${n}`);
+    console.log(`  records:  ${added.length > 0 ? added.join(', ') : 'already present (skipped)'}`);
   } catch (error) {
     console.error('Seed failed:', error);
     process.exitCode = 1;
