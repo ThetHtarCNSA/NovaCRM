@@ -160,6 +160,9 @@ Demo login after seeding: `admin@example.co.jp` / `demo1234` (local only).
 - Work in small steps; one feature per branch and pull request. Run lint, type-check and tests before saying a task is done.
 - Every metadata or record feature needs tests (unit for logic, at least one e2e for the main flow).
 - Never commit secrets. Keep `.env.example` updated when adding a variable.
+- `ENCRYPTION_KEY` (Text (Encrypted) fields): never put a real value in Git (`.env.example` keeps it
+  empty). Each environment (local, Render, AWS) has its own key in its environment variables, and
+  it must be backed up: a lost or changed key makes stored encrypted values unreadable forever.
 - Migrations are forward-only; never edit a migration that has been merged.
 - Use parameterized queries only; never build SQL from user input strings.
 - All UI text goes through i18n (`ja.json` and `en.json` together); no hard-coded strings.
