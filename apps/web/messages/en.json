@@ -317,6 +317,7 @@
     "onDelete": "What to do if the lookup record is deleted?",
     "onDeleteClear": "Clear the value of this field (recommended)",
     "onDeleteRestrict": "Don't allow deletion of the lookup record that's part of a lookup relationship",
+    "onDeleteRequiredHint": "A required lookup can only use \"Don't allow deletion\".",
     "sharing": "Sharing Setting (access to the master record needed to create, edit or delete details)",
     "sharingReadOnly": "Read Only",
     "sharingReadWrite": "Read/Write",
@@ -375,6 +376,7 @@
       "autoNumberFormatInvalid": "Include exactly one number such as '{0000}' (other tokens: '{YYYY}' '{YY}' '{MM}' '{DD}').",
       "duplicateValue": "Duplicate value (case is ignored).",
       "defaultValueInvalid": "Not a valid value for this type.",
+      "lookupRequiredRestrict": "A required lookup must use \"Don't allow deletion\".",
       "invalid": "Invalid value."
     }
   },
@@ -430,6 +432,11 @@
     "deleteConfirm": "Delete \"{name}\"?",
     "deleting": "Deleting…",
     "deleted": "\"{name}\" was deleted",
+    "deletedWithDetails": "\"{name}\" was deleted (also deleted: {details})",
+    "deletePreviewLoading": "Checking related records…",
+    "deleteCascade": "These related records will also be deleted: {items}",
+    "deleteCleared": "The lookup on these records will be cleared: {items}",
+    "deleteBlocked": "This record cannot be deleted because these records refer to it: {items}",
     "invalidState": "The list settings were not valid, so the first page is shown.",
     "saved": "\"{name}\" was saved"
   },

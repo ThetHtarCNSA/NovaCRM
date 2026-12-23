@@ -317,6 +317,7 @@
     "onDelete": "参照先のレコードが削除された場合の動作",
     "onDeleteClear": "この項目の値をクリアする（推奨）",
     "onDeleteRestrict": "参照関係の一部である参照先レコードの削除を許可しない",
+    "onDeleteRequiredHint": "必須の参照関係では「削除を許可しない」のみ選択できます。",
     "sharing": "共有設定（詳細レコードの作成・編集・削除に必要な主レコードへのアクセス）",
     "sharingReadOnly": "参照のみ",
     "sharingReadWrite": "参照・更新",
@@ -375,6 +376,7 @@
       "autoNumberFormatInvalid": "'{0000}' のような番号を 1 つ含めてください（使用できる記号: '{YYYY}' '{YY}' '{MM}' '{DD}'）。",
       "duplicateValue": "同じ値が重複しています（大文字・小文字は区別しません）。",
       "defaultValueInvalid": "このデータ型の値として正しくありません。",
+      "lookupRequiredRestrict": "必須の参照関係では「削除を許可しない」を選択してください。",
       "invalid": "正しくない値です。"
     }
   },
@@ -430,6 +432,11 @@
     "deleteConfirm": "「{name}」を削除しますか？",
     "deleting": "削除中…",
     "deleted": "「{name}」を削除しました",
+    "deletedWithDetails": "「{name}」を削除しました（関連する {details} も削除されました）",
+    "deletePreviewLoading": "関連レコードを確認しています…",
+    "deleteCascade": "次の関連レコードも削除されます: {items}",
+    "deleteCleared": "次のレコードの参照項目は空になります: {items}",
+    "deleteBlocked": "次のレコードがこのレコードを参照しているため、削除できません: {items}",
     "invalidState": "リストの条件が正しくないため、最初のページを表示しています。",
     "saved": "「{name}」を保存しました"
   },

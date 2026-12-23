@@ -35,7 +35,8 @@ type FieldIssueCode =
   | 'FIELD_API_NAME_INVALID'
   | 'FIELD_DUPLICATE'
   | 'FIELD_INVALID'
-  | 'FIELD_OPTION_NOT_ALLOWED';
+  | 'FIELD_OPTION_NOT_ALLOWED'
+  | 'FIELD_LOOKUP_REQUIRED_RESTRICT';
 
 const withCode = (code: FieldIssueCode) => ({ params: { code } });
 
@@ -250,7 +251,8 @@ export function isValidDefaultValue(
  * on the merged result of an update:
  * - `required` only where the type offers it; always true for master-detail;
  * - a default value only where the type offers one, and it must fit the type;
- * - picklist values only (and, on create, always) for picklist types.
+ * - picklist values only (and, on create, always) for picklist types;
+ * - a required lookup must restrict the delete of the related record.
  */
 export function fieldOptionIssues(f: {
   type: FieldTypeKey;
@@ -285,7 +287,23 @@ export function fieldOptionIssues(f: {
   if (!isPicklist && f.picklistValues !== undefined) {
     issues.push({ path: 'picklistValues', code: 'FIELD_OPTION_NOT_ALLOWED' });
   }
+  issues.push(...lookupOnDeleteIssues(f));
   return issues;
+}
+
+/**
+ * A required lookup can never be cleared, so deleting the related record
+ * must be refused: on_delete must be `restrict` (Salesforce offers only
+ * "Don't allow deletion" then). `required` is the field's resulting value.
+ */
+export function lookupOnDeleteIssues(f: {
+  type: FieldTypeKey;
+  required: boolean | undefined;
+  settings: Record<string, unknown>;
+}): FieldIssue[] {
+  return f.type === 'lookup' && f.required === true && f.settings.on_delete !== 'restrict'
+    ? [{ path: 'settings.on_delete', code: 'FIELD_LOOKUP_REQUIRED_RESTRICT' }]
+    : [];
 }
 
 // --- Request bodies --------------------------------------------------------------------

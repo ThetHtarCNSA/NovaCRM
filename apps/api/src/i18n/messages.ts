@@ -1,3 +1,5 @@
+import type { LocalizedText } from '@novacrm/shared';
+
 /**
  * API error messages in the two product languages (ja = default, en).
  * Keys are stable error codes that clients may also use for their own text.
@@ -43,6 +45,12 @@ const ja = {
   FIELD_LENGTH_BELOW_DATA:
     '既存のレコードに{max}文字の値があるため、文字数を{max}より小さくできません。',
   RECORD_DUPLICATE_VALUE: '項目「{field}」に同じ値を持つレコードが既に存在します。',
+  RECORD_DELETE_RESTRICTED:
+    '次のレコードがこのレコードを参照しているため、削除できません: {references}。先に参照を解除するか、それらのレコードを削除してください。',
+  RECORD_REPARENTING_NOT_ALLOWED:
+    'この主従関係項目は親の変更（親の付け替え）が許可されていないため、作成後は変更できません。',
+  RECORD_DELETED: '「{name}」を削除しました。',
+  RECORD_DELETED_WITH_DETAILS: '「{name}」を削除しました。関連する {details} も削除されました。',
   INTERNAL_ERROR: 'サーバーエラーが発生しました。しばらくしてから再試行してください。',
   // Field-level validation errors
   FIELD_REQUIRED: '必須項目です。',
@@ -67,6 +75,8 @@ const ja = {
   FIELD_MASTER_DETAIL_SELF: '主従関係で自分自身のオブジェクトを主にすることはできません。',
   FIELD_MASTER_DETAIL_CIRCULAR: '主従関係が循環するため作成できません。',
   FIELD_MASTER_DETAIL_TOO_DEEP: '主従関係は3階層までしか作成できません。',
+  FIELD_LOOKUP_REQUIRED_RESTRICT:
+    '必須の参照関係項目では、参照先レコードの削除時の動作に「削除を許可しない」を選択してください。',
   FIELD_ROLL_UP_NOT_MASTER:
     '積み上げ集計は、選択したオブジェクトの主従関係の主オブジェクトにのみ作成できます。',
   FIELD_ROLL_UP_FIELD_NOT_NUMERIC:
@@ -130,6 +140,12 @@ const en: Record<MessageKey, string> = {
   FIELD_LENGTH_BELOW_DATA:
     'An existing record has a value of {max} characters, so the length cannot be less than {max}.',
   RECORD_DUPLICATE_VALUE: 'A record with the same value in the field "{field}" already exists.',
+  RECORD_DELETE_RESTRICTED:
+    'This record cannot be deleted because other records refer to it: {references}. Remove those references or delete those records first.',
+  RECORD_REPARENTING_NOT_ALLOWED:
+    'This master-detail field does not allow reparenting, so it cannot change after the record is created.',
+  RECORD_DELETED: '"{name}" was deleted.',
+  RECORD_DELETED_WITH_DETAILS: '"{name}" was deleted. Also deleted: {details}.',
   INTERNAL_ERROR: 'A server error occurred. Please try again later.',
   FIELD_REQUIRED: 'This field is required.',
   FIELD_INVALID_EMAIL: 'Enter a valid email address.',
@@ -154,6 +170,8 @@ const en: Record<MessageKey, string> = {
   FIELD_MASTER_DETAIL_SELF: 'An object cannot be its own master.',
   FIELD_MASTER_DETAIL_CIRCULAR: 'This master-detail relationship would create a cycle.',
   FIELD_MASTER_DETAIL_TOO_DEEP: 'Master-detail relationships can be at most 3 levels deep.',
+  FIELD_LOOKUP_REQUIRED_RESTRICT:
+    'A required lookup must use "Don\'t allow deletion of the lookup record" when the related record is deleted.',
   FIELD_ROLL_UP_NOT_MASTER:
     'A roll-up summary can only be created on the master object of a master-detail relationship with the selected object.',
   FIELD_ROLL_UP_FIELD_NOT_NUMERIC: 'SUM, MIN and MAX need a number, currency or percent field.',
@@ -182,7 +200,11 @@ const en: Record<MessageKey, string> = {
 
 const catalogs: Record<Locale, Record<MessageKey, string>> = { ja, en };
 
-export type MessageParams = Record<string, string | number>;
+/**
+ * Values of `{name}` placeholders. A `{ ja, en }` value is shown in the
+ * message's language (e.g. object labels).
+ */
+export type MessageParams = Record<string, string | number | LocalizedText>;
 
 export function isMessageKey(value: unknown): value is MessageKey {
   return typeof value === 'string' && Object.hasOwn(ja, value);
@@ -194,9 +216,11 @@ export function translateAll(key: MessageKey, params: MessageParams = {}): Recor
 }
 
 export function translate(locale: Locale, key: MessageKey, params: MessageParams = {}): string {
-  return catalogs[locale][key].replace(/\{(\w+)\}/g, (match, name: string) =>
-    name in params ? String(params[name]) : match,
-  );
+  return catalogs[locale][key].replace(/\{(\w+)\}/g, (match, name: string) => {
+    if (!(name in params)) return match;
+    const value = params[name]!;
+    return typeof value === 'object' ? value[locale] : String(value);
+  });
 }
 
 /**

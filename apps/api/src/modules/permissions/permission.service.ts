@@ -7,7 +7,7 @@ import {
   type ObjectAction,
   type ObjectPermissionFlags,
 } from '@novacrm/shared';
-import type { Transaction } from 'kysely';
+import { sql, type Transaction } from 'kysely';
 import { AppError } from '../../common/app-error';
 import type { AuthContext } from '../../common/http';
 import type { Database } from '../../database/database';
@@ -73,6 +73,54 @@ export class PermissionService {
       .where('object_id', 'in', objectIds)
       .execute();
     return new Set(rows.map((r) => r.object_id));
+  }
+
+  /**
+   * Master-detail rule (Salesforce): access to detail records follows their
+   * master. For each master-detail field of the object, the caller needs on
+   * the master object:
+   * - to read details: read;
+   * - to create / edit / delete details: read when the field's sharing is
+   *   `read_only`, edit when it is `read_write`.
+   * Applied up the chain (a master that is itself a detail). A master In
+   * Development counts as unreadable for non-admins. Admins: always true.
+   * This is on top of the detail object's own permission (see `can`).
+   */
+  async masterAccess(
+    action: ObjectAction,
+    objectId: string,
+    ctx?: PermissionContext,
+    seen: Set<string> = new Set(),
+  ): Promise<boolean> {
+    const context = ctx ?? this.current();
+    if (context.auth.isAdmin) return true;
+    // Cycle guard (the field API already refuses master-detail cycles).
+    const key = `${objectId}:${action}`;
+    if (seen.has(key)) return true;
+    seen.add(key);
+    const masters = await context.trx
+      .selectFrom('field_definitions as f')
+      .innerJoin('object_definitions as o', (join) =>
+        join
+          .onRef('o.tenant_id', '=', 'f.tenant_id')
+          .on('o.id', '=', sql<string>`(f.config ->> 'related_object_id')::uuid`),
+      )
+      .select([
+        'o.id',
+        'o.deployment_status',
+        sql<string | null>`f.config ->> 'sharing'`.as('sharing'),
+      ])
+      .where('f.object_id', '=', objectId)
+      .where('f.type', '=', 'master_detail')
+      .execute();
+    for (const master of masters) {
+      if (master.deployment_status === 'in_development') return false;
+      const needed: ObjectAction =
+        action === 'read' || master.sharing === 'read_only' ? 'read' : 'edit';
+      if (!(await this.can(needed, { id: master.id }, context))) return false;
+      if (!(await this.masterAccess(needed, master.id, context, seen))) return false;
+    }
+    return true;
   }
 
   /** Throws 403 PERMISSION_DENIED unless the caller may do `action` on the object. */

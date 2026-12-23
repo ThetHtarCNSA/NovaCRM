@@ -20,6 +20,7 @@ import {
   insertIntoEditor,
   insertableFields,
   isFieldFormChanged,
+  lookupClearAllowed,
   mustBeInLayout,
   operatorToken,
   picklistLines,
@@ -384,6 +385,22 @@ describe('toSettings / toCreateFieldBody', () => {
       const result = createFieldSchema.safeParse(toCreateFieldBody(form({ type, ...extra[type] })));
       expect(result.success, type).toBe(true);
     }
+  });
+});
+
+describe('required lookup: restrict only', () => {
+  it('lookupClearAllowed is false only for a required lookup', () => {
+    expect(lookupClearAllowed({ type: 'lookup', required: false })).toBe(true);
+    expect(lookupClearAllowed({ type: 'lookup', required: true })).toBe(false);
+    expect(lookupClearAllowed({ type: 'text', required: true })).toBe(true);
+  });
+
+  it('validateFieldForm reports a required lookup that clears (same rule as the API)', () => {
+    const lookup = { type: 'lookup' as const, relatedObjectId: UUID, required: true };
+    expect(validateFieldForm(form({ ...lookup, onDelete: 'clear' }), null)).toEqual({
+      onDelete: 'lookupRequiredRestrict',
+    });
+    expect(validateFieldForm(form({ ...lookup, onDelete: 'restrict' }), null)).toEqual({});
   });
 });
 

@@ -10,6 +10,8 @@ import {
   fieldOptionIssues,
   type FormulaReturnType,
   joinFieldSettings,
+  lookupOnDeleteIssues,
+  MASTER_DETAIL_LIMITS,
   NUMERIC_FIELD_TYPES,
   type PageLayoutSummary,
   PICKLIST_FIELD_TYPES,
@@ -54,9 +56,9 @@ const API_NAME_INDEXES = new Set([
 ]);
 
 /** Salesforce: at most 2 master-detail relationships per object. */
-const MAX_MASTER_DETAIL_PER_OBJECT = 2;
+const MAX_MASTER_DETAIL_PER_OBJECT = MASTER_DETAIL_LIMITS.perObject;
 /** Salesforce: master → detail → subdetail (3 objects in one chain). */
-const MAX_MASTER_DETAIL_LEVELS = 3;
+const MAX_MASTER_DETAIL_LEVELS = MASTER_DETAIL_LIMITS.levels;
 
 /** Settings that never change after creation (the relationship's target). */
 const IMMUTABLE_SETTINGS = ['related_object_id', 'summarized_object_id'] as const;
@@ -294,6 +296,10 @@ export class FieldsService {
       picklistValues: input.picklistValues,
       picklistValuesRequired: false,
     });
+    // Also when only the settings change (e.g. a required lookup set to clear).
+    if (input.required === undefined) {
+      optionIssues.push(...lookupOnDeleteIssues({ type: field.type, required, settings }));
+    }
     if (optionIssues.length > 0) throw invalid(optionIssues);
 
     const inLayout = input.inLayout ?? field.in_layout;

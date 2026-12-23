@@ -281,9 +281,9 @@ export function RecordListView({ describe, state, page, reset }: Props) {
         objectApiName={describe.apiName}
         record={deleting}
         onOpenChange={(open) => !open && setDeleting(null)}
-        onDeleted={(name) => {
+        onDeleted={(message) => {
           setDeleting(null);
-          setStatus({ kind: 'success', text: t('deleted', { name }) });
+          setStatus({ kind: 'success', text: message });
           router.refresh();
         }}
       />

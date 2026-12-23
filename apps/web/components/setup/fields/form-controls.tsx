@@ -114,31 +114,48 @@ export function RadioGroupField<T extends string>({
   onChange,
   disabled,
   className,
+  hint,
+  error,
 }: {
   name: string;
   legend: string;
   value: T;
-  options: { value: T; label: string }[];
+  /** `disabled`: this option only (e.g. not allowed with the other settings). */
+  options: { value: T; label: string; disabled?: boolean }[];
   onChange: (value: T) => void;
   disabled?: boolean;
   className?: string;
+  hint?: string;
+  error?: string;
 }) {
   return (
     <fieldset className={cn('m-0 flex flex-col gap-2 border-0 p-0', className)}>
       <legend className="mb-2 text-[13px] text-[#3E3E3C]">{legend}</legend>
       {options.map((o) => (
-        <label key={o.value} className="flex cursor-pointer items-center gap-2 text-sm">
+        <label
+          key={o.value}
+          className={cn(
+            'flex cursor-pointer items-center gap-2 text-sm',
+            o.disabled && 'cursor-not-allowed text-muted-foreground',
+          )}
+        >
           <input
             type="radio"
             name={name}
             className="size-4 accent-primary"
             checked={value === o.value}
             onChange={() => onChange(o.value)}
-            disabled={disabled}
+            disabled={disabled || o.disabled}
           />
           {o.label}
         </label>
       ))}
+      {hint && <p className="m-0 text-xs text-muted-foreground">{hint}</p>}
+      {error && (
+        <p role="alert" className="m-0 text-xs text-destructive">
+          {error}
+        </p>
+      )}
     </fieldset>
   );
 }

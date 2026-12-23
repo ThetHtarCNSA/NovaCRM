@@ -20,7 +20,6 @@ type Props = { describe: RecordObjectDescribe; record: { id: string; name: strin
  */
 export function RecordPageActions({ describe, record }: Props) {
   const t = useTranslations('RecordPage');
-  const tList = useTranslations('RecordList');
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -73,8 +72,8 @@ export function RecordPageActions({ describe, record }: Props) {
         objectApiName={describe.apiName}
         record={deleting ? record : null}
         onOpenChange={(open) => !open && setDeleting(false)}
-        onDeleted={(name) => {
-          setFlashMessage(tList('deleted', { name }));
+        onDeleted={(message) => {
+          setFlashMessage(message);
           router.replace(objectListPath(describe.apiName));
         }}
       />

@@ -261,8 +261,8 @@ Screens: Login · Home dashboard · List (table + Kanban for Opportunity) · Rec
      TODO: add a "View Encrypted Data" checkbox to the Roles & Permissions (ロールと権限) screen
      and the profiles API. Rich text is sanitised with `sanitize-html` (`rich-text.ts`) before
      the length check.
-   - TODO (M5, from M4-B): referenced records are not locked while a lookup is saved; the lookup
-     delete rules (clear / restrict / cascade) must handle a reference deleted meanwhile.
+   - Done in M5-A: saving a lookup / master-detail value locks the referenced records
+     `FOR KEY SHARE`, so a delete under way is waited for and the reference is then refused.
    - Note (from M4-C): `GET /records/:object/describe` (`RecordObjectDescribe` in `packages/shared`)
      gives the caller's object permissions and every visible field (type, required, readOnly,
      help text, picklist values, lookup target, layout order, sortable) plus `listColumns`
@@ -304,6 +304,27 @@ Screens: Login · Home dashboard · List (table + Kanban for Opportunity) · Rec
      `{ code, message: { ja, en }, details }` (`ApiErrorBody` in `packages/shared`); invalid
      inputs are in `details.fields`. Keep it for the records API.
 5. Relationships (lookup, master-detail, cascade/restrict), roll-ups, formula engine, auto numbers, history.
+   - Note (from M5-A): delete rules are in `apps/api/src/modules/records/record-delete.ts`.
+     `DELETE /records/:object/:id` answers **200** with `RecordDeleteResult` (cascade, cleared,
+     `deleteBatchId`, `message {ja,en}`); 409 `RECORD_DELETE_RESTRICTED` (`details.blocking`) when a
+     live record's lookup has `on_delete = restrict`. The record and its master-detail details (recursive
+     CTE with a cycle guard; deeper than `MASTER_DETAIL_LIMITS.levels` = refused) are locked `FOR UPDATE`,
+     `clear` lookups are emptied, then all are soft deleted with one `delete_batch_id` (+ `deleted_at`,
+     `deleted_by`; migration `0010`, check constraint `records_deleted_state`): use it for undelete.
+     Cascades need no delete permission on the detail objects (Salesforce). Only `is_deleted = false`
+     records are ever counted. `GET .../delete-preview` gives the same counts without locking (the web
+     delete dialog shows them and disables 削除 when blocked).
+   - Note (from M5-A): `GET /records/:object/:id/related` (count + newest 5, `RELATED_LIST_PREVIEW_SIZE`)
+     and `GET .../related/:childObject/:childField` (View All, list query params). A list is hidden when
+     the child object is not readable or its relationship field is hidden by FLS. Types:
+     `packages/shared/src/relationships.ts`. The related list **UI** is still to build (record page stubs).
+   - Note (from M5-A): master-detail access follows the master (`PermissionService.masterAccess`, used by
+     every records endpoint and the tabs): read on the master to read details; to create / edit / delete
+     details, read (`sharing = read_only`) or edit (`read_write`) on the master, up the chain.
+     Changing the master without `allow_reparenting` → 409 `RECORD_REPARENTING_NOT_ALLOWED`
+     (`details.fields` keeps the field error, so forms show it under the field).
+   - Note (from M5-A): a **required lookup must use `on_delete = restrict`** (`lookupOnDeleteIssues()`,
+     API 400 `FIELD_LOOKUP_REQUIRED_RESTRICT`; the wizard disables "clear" when 必須 is ticked).
 6. Reports, global search, activities, notes, Kanban.
 7. Japanese/English polish, e2e tests, demo deploy (Render + Neon + Vercel).
 8. Production on AWS Tokyo (ap-northeast-1) — later, after approval.

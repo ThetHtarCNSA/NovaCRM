@@ -220,6 +220,13 @@ export const FORMULA_RETURN_TYPES = [
 ] as const;
 const NUMERIC_RETURN_TYPES: readonly string[] = ['currency', 'number', 'percent'];
 
+/**
+ * Salesforce limits of master-detail relationships: at most 2 per (detail)
+ * object, and at most 3 objects in one chain (master → detail → subdetail).
+ * The field API enforces them; the records API relies on them for cascades.
+ */
+export const MASTER_DETAIL_LIMITS = { perObject: 2, levels: 3 } as const;
+
 export const ROLL_UP_FUNCTIONS = ['COUNT', 'SUM', 'MIN', 'MAX'] as const;
 
 const lookupBase = {

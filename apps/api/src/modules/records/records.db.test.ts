@@ -270,7 +270,12 @@ describe('unique / External ID indexes', () => {
     await insertA(o.id, [{ data: {} }, { data: { Code__c: null } }, { data: {} }]);
     await owner
       .updateTable('records')
-      .set({ is_deleted: true })
+      .set({
+        is_deleted: true,
+        deleted_at: new Date(),
+        deleted_by: sql<string>`created_by`,
+        delete_batch_id: sql<string>`uuid_generate_v7()`,
+      })
       .where('object_id', '=', o.id)
       .where(sql<boolean>`data ->> 'Code__c' = 'ABC'`)
       .execute();

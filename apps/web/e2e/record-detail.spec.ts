@@ -347,3 +347,77 @@ test.describe('Record page (other profiles)', () => {
     }
   });
 });
+
+test.describe('Delete with related records (M5-A)', () => {
+  test('the confirmation lists the details deleted too; a restricting lookup disables 削除', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const suffix = Date.now().toString(36);
+    await logIn(page, ADMIN);
+    type Created = { id: string; apiName: string };
+    const newObject = (key: string, ja: string, en: string) =>
+      api<Created>(page.request, 'POST', '/metadata/objects', {
+        apiName: `E2E${key}_${suffix}`,
+        labelJa: ja,
+        labelEn: en,
+        pluralJa: ja,
+        pluralEn: `${en}s`,
+        deploymentStatus: 'deployed',
+      });
+    const proj = await newObject('Proj', 'E2Eプロジェクト', 'E2E Project');
+    const task = await newObject('Task', 'E2Eタスク', 'E2E Task');
+    const invoice = await newObject('Inv', 'E2E請求書', 'E2E Invoice');
+    try {
+      await api(page.request, 'POST', `/metadata/objects/${task.apiName}/fields`, {
+        type: 'master_detail',
+        apiName: 'Proj',
+        labelJa: 'プロジェクト',
+        labelEn: 'Project',
+        settings: { related_object_id: proj.id },
+      });
+      await api(page.request, 'POST', `/metadata/objects/${invoice.apiName}/fields`, {
+        type: 'lookup',
+        apiName: 'Proj',
+        labelJa: 'プロジェクト',
+        labelEn: 'Project',
+        settings: { related_object_id: proj.id, on_delete: 'restrict' },
+      });
+      const newRecord = (object: string, data: Record<string, unknown>) =>
+        api<StoredRecord>(page.request, 'POST', `/records/${object}`, { data });
+      const withTasks = await newRecord(proj.apiName, { Name: `P1-${suffix}` });
+      for (const name of ['T1', 'T2']) {
+        await newRecord(task.apiName, { Name: name, Proj__c: withTasks.id });
+      }
+      const invoiced = await newRecord(proj.apiName, { Name: `P2-${suffix}` });
+      await newRecord(invoice.apiName, { Name: 'I1', Proj__c: invoiced.id });
+
+      // Master-detail: the details are listed, then deleted with the record.
+      await page.goto(`/ja/o/${proj.apiName}/${withTasks.id}`);
+      await expect(page.getByTestId('record-name')).toHaveText(withTasks.name, NAVIGATION);
+      await page.getByRole('button', { name: '削除' }).click();
+      let dialog = page.getByRole('dialog', { name: 'レコードの削除' });
+      await expect(dialog.getByTestId('delete-preview')).toContainText(
+        '次の関連レコードも削除されます: E2Eタスク 2件',
+      );
+      await dialog.getByRole('button', { name: '削除' }).click();
+      await expect(
+        page.getByText(
+          `「${withTasks.name}」を削除しました（関連する E2Eタスク 2件 も削除されました）`,
+        ),
+      ).toBeVisible(NAVIGATION);
+
+      // Restricting lookup: the reason is shown and 削除 is disabled.
+      await page.goto(`/ja/o/${proj.apiName}/${invoiced.id}`);
+      await expect(page.getByTestId('record-name')).toHaveText(invoiced.name, NAVIGATION);
+      await page.getByRole('button', { name: '削除' }).click();
+      dialog = page.getByRole('dialog', { name: 'レコードの削除' });
+      await expect(dialog.getByRole('alert')).toContainText('削除できません: E2E請求書 1件');
+      await expect(dialog.getByRole('button', { name: '削除' })).toBeDisabled();
+    } finally {
+      for (const o of [invoice, task, proj]) {
+        await page.request.delete(`/api/metadata/objects/${o.apiName}`, { headers: JSON_HEADERS });
+      }
+    }
+  });
+});
