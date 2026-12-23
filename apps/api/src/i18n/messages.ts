@@ -81,6 +81,11 @@ const ja = {
     '積み上げ集計は、選択したオブジェクトの主従関係の主オブジェクトにのみ作成できます。',
   FIELD_ROLL_UP_FIELD_NOT_NUMERIC:
     '合計・最小・最大には数値・通貨・パーセントの項目を選択してください。',
+  FIELD_ROLL_UP_RELATIONSHIP_REQUIRED:
+    '集計対象オブジェクトには、このオブジェクトへの主従関係項目が複数あります。使用する主従関係項目を選択してください。',
+  FIELD_ROLL_UP_RELATIONSHIP_INVALID:
+    '選択した項目は、集計対象オブジェクトからこのオブジェクトへの主従関係項目ではありません。',
+  FIELD_NOT_ROLL_UP: '再計算できるのは積み上げ集計項目のみです。',
   FIELD_FORMULA_SYNTAX: '数式の{position}文字目付近に構文エラーがあります。',
   FIELD_FORMULA_UNKNOWN_FIELD: '数式で使われている項目「{name}」が存在しません。',
   FIELD_FORMULA_CIRCULAR: '数式が循環参照しています。',
@@ -175,6 +180,11 @@ const en: Record<MessageKey, string> = {
   FIELD_ROLL_UP_NOT_MASTER:
     'A roll-up summary can only be created on the master object of a master-detail relationship with the selected object.',
   FIELD_ROLL_UP_FIELD_NOT_NUMERIC: 'SUM, MIN and MAX need a number, currency or percent field.',
+  FIELD_ROLL_UP_RELATIONSHIP_REQUIRED:
+    'The summarized object has more than one master-detail field to this object. Choose the master-detail field to use.',
+  FIELD_ROLL_UP_RELATIONSHIP_INVALID:
+    'The selected field is not a master-detail field of the summarized object pointing at this object.',
+  FIELD_NOT_ROLL_UP: 'Only roll-up summary fields can be recalculated.',
   FIELD_FORMULA_SYNTAX: 'Syntax error in the formula near character {position}.',
   FIELD_FORMULA_UNKNOWN_FIELD: 'The formula uses a field that does not exist: {name}.',
   FIELD_FORMULA_CIRCULAR: 'The formula refers to itself (circular reference).',

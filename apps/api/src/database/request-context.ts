@@ -7,6 +7,11 @@ export interface RequestContext {
   auth: AuthContext;
   /** The request's transaction, with app.tenant_id = auth.tenantId (RLS). */
   trx: Transaction<Database>;
+  /**
+   * Run after the transaction commits (never after a rollback), in order,
+   * e.g. to queue a background job that must see the committed rows.
+   */
+  afterCommit: (() => Promise<void>)[];
 }
 
 /** Holds the current authenticated request's context (set by TenantContextInterceptor). */

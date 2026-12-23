@@ -82,6 +82,7 @@ function typedExpr(field: RecordField): { expr: RawBuilder<unknown>; type: SqlTy
     case 'number':
     case 'currency':
     case 'percent':
+    case 'roll_up_summary':
       return { expr: sql`(${text})::numeric`, type: 'numeric' };
     case 'date':
       return { expr: sql`(${text})::date`, type: 'date' };
@@ -201,7 +202,8 @@ function filterCondition(
   switch (field.type) {
     case 'number':
     case 'currency':
-    case 'percent': {
+    case 'percent':
+    case 'roll_up_summary': {
       const v = normalizeDecimal(raw);
       return v === null ? null : compare(sql`(${text})::numeric`, v, 'numeric');
     }

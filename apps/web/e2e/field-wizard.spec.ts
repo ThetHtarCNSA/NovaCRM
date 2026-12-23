@@ -315,7 +315,8 @@ test.describe('Setup > 新規カスタム項目ウィザード', () => {
       await rollUp.click();
       await page.getByRole('button', { name: '次へ' }).click();
       await fillLabels(page, `E2E明細数${stamp}`, `E2E Count ${stamp}`);
-      await chooseOption(page, '集計対象オブジェクト', `E2E明細${stamp} (${child})`);
+      // Options are "Object — Master-detail field".
+      await chooseOption(page, '集計対象オブジェクト', `E2E明細${stamp} — 取引先`);
       await expect(input(page, '積み上げ集計の種別')).toContainText('件数 (COUNT)');
       await page.getByRole('button', { name: '次へ' }).click();
       await expect(page.getByRole('checkbox', { name: '標準ユーザー は参照のみ' })).toBeDisabled();

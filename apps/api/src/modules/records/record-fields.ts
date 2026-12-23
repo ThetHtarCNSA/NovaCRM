@@ -1,4 +1,4 @@
-import type { RecordFieldMeta } from '@novacrm/shared';
+import { type RecordFieldMeta, type RollUpFunction, rollUpResultType } from '@novacrm/shared';
 import type { Transaction } from 'kysely';
 import type { Database } from '../../database/database';
 import type { FieldAccess } from '../permissions/permission.service';
@@ -70,15 +70,45 @@ export async function loadRecordFields(
     .execute();
   const layoutOrder = new Map(layoutItems.map((item, index) => [item.field_id, index] as const));
 
+  // Roll-ups are shown like the field they aggregate (COUNT: a whole number).
+  const rollUps = rows.filter((r) => r.type === 'roll_up_summary');
+  const aggregated = rollUps.length
+    ? await trx
+        .selectFrom('field_definitions')
+        .select(['object_id', 'api_name', 'type', 'decimal_places'])
+        .where(
+          'object_id',
+          'in',
+          rollUps.map((r) => String(r.config.summarized_object_id)),
+        )
+        .where('type', 'in', ['number', 'currency', 'percent'])
+        .execute()
+    : [];
+  const rollUpDisplay = (r: (typeof rows)[number]) => {
+    const fn = r.config.function as RollUpFunction;
+    if (fn === 'COUNT') return { type: rollUpResultType(fn, null), decimalPlaces: 0 };
+    const source = aggregated.find(
+      (a) =>
+        a.object_id === r.config.summarized_object_id &&
+        a.api_name.toLowerCase() === String(r.config.field_to_aggregate).toLowerCase(),
+    );
+    return {
+      type: rollUpResultType(fn, source?.type ?? null),
+      decimalPlaces: source?.decimal_places ?? 0,
+    };
+  };
+
   return rows.map((r) => {
     const flags = access.get(r.id) ?? { visible: false, readOnly: true };
     const related = r.config.related_object_id;
+    const rollUp = r.type === 'roll_up_summary' ? rollUpDisplay(r) : null;
     return {
       id: r.id,
       apiName: r.api_name,
       type: r.type,
       length: r.length,
-      decimalPlaces: r.decimal_places,
+      decimalPlaces: rollUp ? rollUp.decimalPlaces : r.decimal_places,
+      ...(rollUp ? { rollUpResultType: rollUp.type } : {}),
       config: r.config,
       picklistValues: values
         .filter((v) => v.field_id === r.id)

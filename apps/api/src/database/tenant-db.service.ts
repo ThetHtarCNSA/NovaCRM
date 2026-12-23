@@ -26,6 +26,14 @@ export class TenantDbService {
     return this.context().trx;
   }
 
+  /**
+   * Runs `callback` after the current request's transaction commits (not at
+   * all when it rolls back). Throws if there is no request.
+   */
+  afterCommit(callback: () => Promise<void>): void {
+    this.context().afterCommit.push(callback);
+  }
+
   /** The current request's authenticated caller. Throws if there is none. */
   auth(): AuthContext {
     return this.context().auth;

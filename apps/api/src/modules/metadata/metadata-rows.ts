@@ -146,6 +146,15 @@ export function toFieldSummary(f: FieldRow, picklistValues: PicklistValueSummary
     inLayout: f.in_layout,
     config: f.config,
     picklistValues,
+    ...(f.type === 'roll_up_summary'
+      ? {
+          rollUpRecalc: {
+            status: f.recalc_status ?? 'pending',
+            error: f.recalc_error,
+            finishedAt: f.recalc_finished_at?.toISOString() ?? null,
+          },
+        }
+      : {}),
   };
 }
 

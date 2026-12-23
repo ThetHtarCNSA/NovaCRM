@@ -431,6 +431,7 @@ export class ObjectsService {
         'f.api_name as field_api_name',
         'f.label_ja as field_label_ja',
         'f.label_en as field_label_en',
+        'f.id as field_id',
         'f.type',
       ])
       .where('f.type', 'in', ['lookup', 'master_detail'])
@@ -443,6 +444,7 @@ export class ObjectsService {
       objectApiName: r.object_api_name,
       objectLabelJa: r.object_label_ja,
       objectLabelEn: r.object_label_en,
+      fieldId: r.field_id,
       fieldApiName: r.field_api_name,
       fieldLabelJa: r.field_label_ja,
       fieldLabelEn: r.field_label_en,

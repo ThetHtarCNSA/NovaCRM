@@ -10,6 +10,8 @@ export default defineConfig({
     environment: 'node',
     globalSetup: ['./src/test/db-global-setup.ts'],
     fileParallelism: false,
+    // Own job queues: a running dev API (same Redis) never takes the tests' jobs.
+    env: { BULLMQ_PREFIX: 'novacrm-test' },
     testTimeout: 30_000,
     hookTimeout: 60_000,
   },

@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { DEFAULT_TIME_ZONE, FIELD_LIMITS, type FieldTypeKey } from './field-types';
+import {
+  DEFAULT_TIME_ZONE,
+  FIELD_LIMITS,
+  type FieldTypeKey,
+  type RollUpResultType,
+} from './field-types';
 import { FIELD_META_LIMITS } from './fields';
 import type { ObjectPermissionFlags } from './permissions';
 
@@ -40,6 +45,11 @@ export interface RecordFieldMeta {
   config: Record<string, unknown>;
   /** Picklist values in their defined order (picklist types only). */
   picklistValues: readonly RecordPicklistValue[];
+  /**
+   * Roll-up summary only: how the value is shown (rollUpResultType());
+   * decimalPlaces are then the aggregated field's (0 for COUNT).
+   */
+  rollUpResultType?: RollUpResultType | null;
 }
 
 /** Error codes of a value (message keys of the API's catalog, ja + en). */
@@ -471,8 +481,12 @@ export function formatFieldValue(
   if (value === null || value === undefined) return null;
   const { locale } = options;
   switch (field.type) {
+    case 'roll_up_summary': {
+      const type = field.rollUpResultType;
+      if (!type) return null;
+      return formatFieldValue({ ...field, type, rollUpResultType: undefined }, value, options);
+    }
     case 'formula':
-    case 'roll_up_summary':
     case 'lookup':
     case 'master_detail':
       return null;
@@ -565,6 +579,7 @@ export const SORTABLE_FIELD_TYPES: readonly FieldTypeKey[] = [
   'number',
   'currency',
   'percent',
+  'roll_up_summary',
   'date',
   'datetime',
   'time',
@@ -589,6 +604,7 @@ const RANGE_FILTER_TYPES: readonly FieldTypeKey[] = [
   'number',
   'currency',
   'percent',
+  'roll_up_summary',
   'date',
   'datetime',
   'time',

@@ -408,7 +408,20 @@
       "roll_up_field": "積み上げ集計の集計項目",
       "roll_up_relationship": "この主従関係を使う積み上げ集計"
     },
-    "deleted": "項目「{label}」を削除しました"
+    "deleted": "項目「{label}」を削除しました",
+    "recalc": {
+      "label": "集計値の計算",
+      "status": {
+        "pending": "再計算中",
+        "running": "再計算中",
+        "ready": "計算済み",
+        "failed": "再計算に失敗しました"
+      },
+      "finishedAt": "{time} に完了",
+      "failedHint": "「再計算」で再実行してください",
+      "recalculate": "再計算",
+      "requestFailed": "再計算を開始できませんでした。"
+    }
   },
   "RecordList": {
     "search": "このリストを検索",

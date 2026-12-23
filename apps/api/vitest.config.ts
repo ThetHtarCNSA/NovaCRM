@@ -5,8 +5,9 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     include: ['src/**/*.test.ts'],
-    // Database tests run separately: npm run test:db (see vitest.db.config.ts)
-    exclude: ['src/**/*.db.test.ts', 'node_modules/**', 'dist/**'],
+    // Database tests run separately: npm run test:db (see vitest.db.config.ts),
+    // performance checks too: npm run test:perf (vitest.perf.config.ts).
+    exclude: ['src/**/*.db.test.ts', 'src/**/*.perf.test.ts', 'node_modules/**', 'dist/**'],
     environment: 'node',
   },
   plugins: [swc.vite({ module: { type: 'es6' } })],
