@@ -9,6 +9,7 @@ import { AuthGuard } from './modules/auth/auth.guard';
 import { AuthModule } from './modules/auth/auth.module';
 import { MetadataModule } from './modules/metadata/metadata.module';
 import { PermissionsModule } from './modules/permissions/permissions.module';
+import { RecordsModule } from './modules/records/records.module';
 import { UsersModule } from './modules/users/users.module';
 
 @Module({
@@ -19,6 +20,7 @@ import { UsersModule } from './modules/users/users.module';
     PermissionsModule,
     UsersModule,
     MetadataModule,
+    RecordsModule,
   ],
   providers: [
     // Order matters: the guard authenticates first, then the interceptor

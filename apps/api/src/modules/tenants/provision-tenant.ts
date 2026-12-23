@@ -161,7 +161,7 @@ export async function provisionTenant(
   for (const p of STANDARD_PROFILES) {
     const row = await trx
       .insertInto('profiles')
-      .values({ tenant_id: tenantId, is_system: true, ...p })
+      .values({ tenant_id: tenantId, is_system: true, view_encrypted_data: p.is_admin, ...p })
       .onConflict((oc) =>
         oc.columns(['tenant_id', 'api_name']).doUpdateSet({
           label_ja: p.label_ja,

@@ -5,4 +5,5 @@ export * from './fields';
 export * from './formula';
 export * from './objects';
 export * from './permissions';
+export * from './records';
 export * from './users';

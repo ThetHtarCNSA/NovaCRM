@@ -27,6 +27,7 @@ import type { Database } from '../../database/database';
 import { TenantDbService } from '../../database/tenant-db.service';
 import { PermissionService } from '../permissions/permission.service';
 import { generateForExistingRecords } from '../records/auto-number';
+import { longestEncryptedValue } from '../records/field-crypto';
 import {
   longestStoredValue,
   RECORD_UNIQUE_INDEX_PREFIX,
@@ -62,13 +63,13 @@ const IMMUTABLE_SETTINGS = ['related_object_id', 'summarized_object_id'] as cons
 
 /**
  * Types whose `length` is a number of characters. Shrinking it below a
- * stored value is refused. (Encrypted text is stored encrypted: checked
- * when encryption at rest is added.)
+ * stored value is refused (encrypted text: the decrypted values count).
  */
 const CHARACTER_LENGTH_TYPES: readonly FieldTypeKey[] = [
   'text',
   'long_text_area',
   'rich_text_area',
+  'encrypted_text',
 ];
 
 type Trx = Transaction<Database>;
@@ -323,7 +324,15 @@ export class FieldsService {
       field.length !== null &&
       newLength < field.length
     ) {
-      const longest = await longestStoredValue(trx, object.id, field.api_name);
+      const longest =
+        field.type === 'encrypted_text'
+          ? await longestEncryptedValue(
+              trx,
+              { tenantId, fieldId: field.id },
+              object.id,
+              field.api_name,
+            )
+          : await longestStoredValue(trx, object.id, field.api_name);
       if (longest > newLength) {
         throw new AppError(
           409,

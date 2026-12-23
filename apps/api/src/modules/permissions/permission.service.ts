@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
+  defaultFieldPermissionFor,
+  FIELD_TYPES,
   FULL_OBJECT_ACCESS,
   NO_OBJECT_ACCESS,
   type ObjectAction,
@@ -11,6 +13,12 @@ import type { AuthContext } from '../../common/http';
 import type { Database } from '../../database/database';
 import type { RequestContext } from '../../database/request-context';
 import { TenantDbService } from '../../database/tenant-db.service';
+
+/** Field-level security of one field for the caller. */
+export interface FieldAccess {
+  visible: boolean;
+  readOnly: boolean;
+}
 
 /** Which object to check: its api_name (e.g. "Account") or its id. */
 export type ObjectRef = { apiName: string } | { id: string };
@@ -27,8 +35,11 @@ export type PermissionContext = Pick<RequestContext, 'trx'> & {
  * - Admin profiles have full access to every object (like Salesforce's
  *   "Modify All Data"), so their rows are never consulted.
  * - Other profiles: the profile's object_permissions row; no row = no access.
- * - Field-level security (field_permissions: visible / read-only) will be
- *   added here in Milestone 3 (`fieldAccess`), next to the object checks.
+ * - Field-level security (`fieldAccess`): the profile's field_permissions
+ *   rows, for admin profiles too (like Salesforce, "Modify All Data" does not
+ *   bypass FLS); a field without a row gets defaultFieldPermissionFor().
+ *   Setup screens (Object Manager) always list every field: FLS only applies
+ *   to record data.
  */
 @Injectable()
 export class PermissionService {
@@ -49,6 +60,66 @@ export class PermissionService {
   /** Throws 403 PERMISSION_DENIED unless the caller may do `action` on the object. */
   async assert(action: ObjectAction, object: ObjectRef, ctx?: PermissionContext): Promise<void> {
     if (!(await this.can(action, object, ctx))) throw new AppError(403, 'PERMISSION_DENIED');
+  }
+
+  /**
+   * The caller's field-level security on every field of an object, by field id.
+   * Computed types (auto number, formula, roll-up) are always read-only; the
+   * record-name field is always visible (like Salesforce).
+   */
+  async fieldAccess(objectId: string, ctx?: PermissionContext): Promise<Map<string, FieldAccess>> {
+    const { trx, auth } = ctx ?? this.current();
+    const profile = await trx
+      .selectFrom('profiles')
+      .select(['api_name', 'is_admin'])
+      .where('id', '=', auth.profileId)
+      .executeTakeFirst();
+    const rows = await trx
+      .selectFrom('field_definitions as f')
+      .leftJoin('field_permissions as fp', (join) =>
+        join
+          .onRef('fp.tenant_id', '=', 'f.tenant_id')
+          .onRef('fp.field_id', '=', 'f.id')
+          .on('fp.profile_id', '=', auth.profileId),
+      )
+      .select(['f.id', 'f.type', 'f.is_name_field', 'fp.visible', 'fp.read_only'])
+      .where('f.object_id', '=', objectId)
+      .execute();
+    const access = new Map<string, FieldAccess>();
+    for (const row of rows) {
+      let flags: FieldAccess;
+      if (row.visible !== null && row.read_only !== null) {
+        flags = { visible: row.visible || row.read_only, readOnly: row.read_only };
+      } else if (profile) {
+        flags = defaultFieldPermissionFor(
+          { apiName: profile.api_name, isAdmin: profile.is_admin },
+          row.type,
+        );
+      } else {
+        flags = { visible: false, readOnly: true };
+      }
+      if (row.is_name_field) flags = { ...flags, visible: true };
+      if (FIELD_TYPES[row.type].readOnly) flags = { ...flags, readOnly: true };
+      access.set(row.id, flags);
+    }
+    return access;
+  }
+
+  /**
+   * Whether the caller's profile may read Text (Encrypted) values in clear
+   * (profiles.view_encrypted_data; System Administrator by default). Others
+   * get masked values only.
+   * TODO(Roles & Permissions UI): add a "View Encrypted Data" checkbox to the
+   * ロールと権限 screen and the profiles API so admins can change it.
+   */
+  async canViewEncryptedData(ctx?: PermissionContext): Promise<boolean> {
+    const { trx, auth } = ctx ?? this.current();
+    const row = await trx
+      .selectFrom('profiles')
+      .select('view_encrypted_data')
+      .where('id', '=', auth.profileId)
+      .executeTakeFirst();
+    return row?.view_encrypted_data === true;
   }
 
   /**

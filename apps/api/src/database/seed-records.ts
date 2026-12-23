@@ -5,8 +5,9 @@ import type { Database } from './database';
 /**
  * Sample records of the demo tenant (LOCAL DEVELOPMENT ONLY), like the UI
  * prototype: accounts, contacts, leads and opportunities. Company and person
- * names are fictional. Picklist values are stored by api_name; Probability
- * is a percent stored as shown (60 = 60%); dates are ISO strings.
+ * names are fictional. Picklist values are stored by api_name; numbers,
+ * currencies and percents as decimal strings (Probability "60" = 60%); dates
+ * are ISO strings.
  *
  * Idempotent per object: an object that already has records is skipped.
  */
@@ -339,7 +340,7 @@ export async function seedSampleRecords(
           Phone: a.Phone,
           Website: a.Web,
           Industry: a.Industry,
-          NumberOfEmployees: a.Employees,
+          NumberOfEmployees: String(a.Employees),
           BillingCity: a.City,
         },
       })),
@@ -391,8 +392,8 @@ export async function seedSampleRecords(
         data: {
           Account: accountId(o.account),
           StageName: o.StageName,
-          Amount: o.Amount,
-          Probability: PROBABILITY[o.StageName],
+          Amount: String(o.Amount),
+          Probability: String(PROBABILITY[o.StageName]),
           CloseDate: o.CloseDate,
         },
       })),

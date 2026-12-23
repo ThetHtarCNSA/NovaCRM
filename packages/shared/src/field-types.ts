@@ -365,6 +365,7 @@ export interface LocalizedText {
 export type FieldStorage =
   | 'string'
   | 'number'
+  | 'decimal' // canonical decimal string ("12000000", "0.5"): exact up to 18 digits
   | 'boolean'
   | 'date' // 'YYYY-MM-DD'
   | 'datetime' // ISO 8601, UTC
@@ -536,7 +537,7 @@ export const FIELD_TYPES: { readonly [K in FieldTypeKey]: FieldTypeDefinition<K>
       ja: '金額を入力します (既定は JPY、小数なし)。',
       en: 'A money amount (JPY by default, no decimals).',
     },
-    storage: 'number',
+    storage: 'decimal',
     options: [...COMMON_EDITABLE, 'length', 'decimal_places'],
   }),
   date: def('date', {
@@ -575,7 +576,7 @@ export const FIELD_TYPES: { readonly [K in FieldTypeKey]: FieldTypeDefinition<K>
   number: def('number', {
     label: { ja: '数値', en: 'Number' },
     description: { ja: '数値を入力します。', en: 'A number.' },
-    storage: 'number',
+    storage: 'decimal',
     options: [...COMMON_EDITABLE, 'length', 'decimal_places', 'unique', 'external_id'],
   }),
   percent: def('percent', {
@@ -584,7 +585,7 @@ export const FIELD_TYPES: { readonly [K in FieldTypeKey]: FieldTypeDefinition<K>
       ja: 'パーセント値を入力します (例: 10 は 10%)。',
       en: 'A percentage (e.g. 10 means 10%).',
     },
-    storage: 'number',
+    storage: 'decimal',
     options: [...COMMON_EDITABLE, 'length', 'decimal_places'],
   }),
   phone: def('phone', {

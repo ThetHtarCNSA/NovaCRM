@@ -199,7 +199,7 @@ Screens: Login · Home dashboard · List (table + Kanban for Opportunity) · Rec
      the existing records (from the starting number, in created order) and Auto Number → Text
      must keep their current names; changing the starting number must not create duplicates.
      Today the API only updates the metadata (there are no records yet).
-   - TODO (from M3-C): **inactive picklist values** (`picklist_values.is_active = false`, set when
+   - Done in M4-B (API): **inactive picklist values** (`picklist_values.is_active = false`, set when
      an admin removes a value) must not be offered on new records but must still display on
      existing records. Re-adding a value with the same api_name (trim, any case) reactivates the row.
    - Note (from M4-A): the `records` table exists (migration `0008_records.ts`). Low-level writes
@@ -217,8 +217,8 @@ Screens: Login · Home dashboard · List (table + Kanban for Opportunity) · Rec
      Deleted records (`is_deleted`) and blank values never count as duplicates. Deleting a field
      removes its key from `records.data`; shrinking the `length` of text / long / rich text below
      a stored value answers 409 `FIELD_LENGTH_BELOW_DATA`.
-   - TODO (from M4-A): `encrypted_text` length shrink is not checked yet (values are stored
-     encrypted); check it when encryption at rest is added. Changing an object's or field's
+   - Done in M4-B: `encrypted_text` length shrink is checked against the decrypted values.
+     TODO (from M4-A): changing an object's or field's
      **starting number** while records exist can produce numbers that were already used.
    - Note (from M3-D): the formula engine is in `packages/shared/src/formula/`
      (`checkFormula()` = full check, `evaluateFormula()` / `evaluateCheckedFormula()` = value for a
@@ -227,7 +227,8 @@ Screens: Login · Home dashboard · List (table + Kanban for Opportunity) · Rec
      stored as shown (10 = 10%) and read as 0.1 inside formulas (Salesforce).
    - TODO (from M3-D): changing a formula field's **return type** (PATCH) does not re-check the
      other formulas that use it; re-check them (and refuse the change if one breaks).
-   - TODO (from M3-E): **Deployment Status must have a real effect** (§7). While an object's
+   - Done in M4-B (API): records endpoints answer 404 to non-admins for In Development objects.
+     TODO (M4 UI, from M3-E): hide the tab as well. **Deployment Status must have a real effect** (§7). While an object's
      `deployment_status = 'in_development'`, only admin profiles may see its tab in the main
      navigation and open its list / record pages; enforce it in the API too (records endpoints
      answer 404/403 to non-admins), not only by hiding the tab. `has_tab = false` hides the tab
@@ -244,6 +245,21 @@ Screens: Login · Home dashboard · List (table + Kanban for Opportunity) · Rec
      `ObjectDetail.childRelationships` lists the lookup / master-detail fields pointing at an
      object (use it for related lists). The default FLS rule is `defaultFieldPermissionFor()`
      in `packages/shared` (used by the API and the wizard).
+   - Note (from M4-B): the records API is in `apps/api/src/modules/records/` (`records.service.ts`,
+     list query in `record-query.ts`). Value rules, display values and masks are shared in
+     `packages/shared/src/records.ts` (`validateFieldValue()`, `formatFieldValue()`,
+     `defaultFieldValue()`): reuse them in the web forms. Number / Currency / Percent values are
+     **canonical decimal strings** in `records.data` (exact to 18 digits; SQL casts `::numeric`),
+     so the formula evaluator (M5) must read them as decimals. Record body:
+     `{ data: { <FieldApiName>: value }, ownerId? }` (the record name is `Name`); responses give
+     each visible field as `{ value, display }`. FLS applies to admins too; Setup lists all fields.
+   - Note (from M4-B): Text (Encrypted) values use AES-256-GCM (`ENCRYPTION_KEY`, `field-crypto.ts`);
+     only profiles with `profiles.view_encrypted_data` (System Administrator) read them in clear.
+     TODO: add a "View Encrypted Data" checkbox to the Roles & Permissions (ロールと権限) screen
+     and the profiles API. Rich text is sanitised with `sanitize-html` (`rich-text.ts`) before
+     the length check.
+   - TODO (M5, from M4-B): referenced records are not locked while a lookup is saved; the lookup
+     delete rules (clear / restrict / cascade) must handle a reference deleted meanwhile.
    - Note (from M3-B): every API error has one shape,
      `{ code, message: { ja, en }, details }` (`ApiErrorBody` in `packages/shared`); invalid
      inputs are in `details.fields`. Keep it for the records API.
