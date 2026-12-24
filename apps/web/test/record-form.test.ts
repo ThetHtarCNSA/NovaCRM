@@ -6,6 +6,7 @@ import {
   type FormValues,
   formFields,
   isEditable,
+  isMasterLocked,
   newRecordStart,
   normalizeNumberInput,
   picklistOptions,
@@ -15,6 +16,7 @@ import {
   tokyoInputToIso,
   utcToTokyoInput,
   validateForm,
+  withParent,
 } from '../lib/record-form';
 
 let order = 0;
@@ -328,6 +330,37 @@ describe('isEditable', () => {
     expect(isEditable(md, textDescribe, id)).toBe(false);
     const reparent = { ...md, config: { allow_reparenting: true } };
     expect(isEditable(reparent, textDescribe, id)).toBe(true);
+  });
+});
+
+describe('isMasterLocked', () => {
+  const id = '0190a1b2-0000-7000-8000-000000000001';
+  it('only for a stored master that cannot be changed (not for FLS read-only or lookups)', () => {
+    const md = field('Parent', 'master_detail');
+    expect(isMasterLocked(md, id)).toBe(true);
+    expect(isMasterLocked(md, undefined)).toBe(false);
+    expect(isMasterLocked({ ...md, readOnly: true }, id)).toBe(false);
+    expect(isMasterLocked({ ...md, config: { allow_reparenting: true } }, id)).toBe(false);
+    expect(isMasterLocked(field('Ref', 'lookup'), id)).toBe(false);
+  });
+});
+
+describe('new record from a related list', () => {
+  const parent = { fieldApiName: 'Parent__c', id: 'p1', name: '親' };
+  const name = field('Name', 'text', { isNameField: true });
+  const link = field('Parent__c', 'master_detail');
+
+  it('starts with the parent filled in', () => {
+    const start = newRecordStart([name, link], parent);
+    expect(start.values).toEqual({ Name: '', Parent__c: { id: 'p1', name: '親' } });
+    expect(newRecordStart([name], parent).values).toEqual({ Name: '' });
+  });
+
+  it('sends the parent also when its field is not on the form; never overrides the form', () => {
+    expect(withParent({ Name: 'a' }, [name], parent)).toEqual({ Name: 'a', Parent__c: 'p1' });
+    const cleared = { Name: 'a', Parent__c: null };
+    expect(withParent(cleared, [name, link], parent)).toEqual(cleared);
+    expect(withParent({ Name: 'a' }, [name], null)).toEqual({ Name: 'a' });
   });
 });
 

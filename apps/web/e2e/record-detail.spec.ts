@@ -390,10 +390,11 @@ test.describe('Delete with related records (M5-A)', () => {
     // Master-detail: the details are listed, then deleted with the record.
     await page.goto(`/ja/o/${proj.apiName}/${withTasks.id}`);
     await expect(page.getByTestId('record-name')).toHaveText(withTasks.name, NAVIGATION);
-    await page.getByRole('button', { name: '削除' }).click();
+    // The header's button: the rows of the related lists have one too.
+    await page.getByRole('button', { name: '削除' }).first().click();
     let dialog = page.getByRole('dialog', { name: 'レコードの削除' });
     await expect(dialog.getByTestId('delete-preview')).toContainText(
-      '次の関連レコードも削除されます: E2Eタスク 2件',
+      '関連するE2Eタスク 2件も削除されます',
     );
     await dialog.getByRole('button', { name: '削除' }).click();
     await expect(
@@ -405,7 +406,7 @@ test.describe('Delete with related records (M5-A)', () => {
     // Restricting lookup: the reason is shown and 削除 is disabled.
     await page.goto(`/ja/o/${proj.apiName}/${invoiced.id}`);
     await expect(page.getByTestId('record-name')).toHaveText(invoiced.name, NAVIGATION);
-    await page.getByRole('button', { name: '削除' }).click();
+    await page.getByRole('button', { name: '削除' }).first().click();
     dialog = page.getByRole('dialog', { name: 'レコードの削除' });
     await expect(dialog.getByRole('alert')).toContainText('削除できません: E2E請求書 1件');
     await expect(dialog.getByRole('button', { name: '削除' })).toBeDisabled();

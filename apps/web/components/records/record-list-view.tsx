@@ -1,6 +1,11 @@
 'use client';
 
-import type { RecordDetail, RecordListResponse, RecordObjectDescribe } from '@novacrm/shared';
+import type {
+  RecordDetail,
+  RecordListResponse,
+  RecordObjectDescribe,
+  RelatedListInfo,
+} from '@novacrm/shared';
 import { useLocale, useTranslations } from 'next-intl';
 import { type FormEvent, useEffect, useState } from 'react';
 import { StatusMessage, type Status } from '@/components/setup/status-message';
@@ -9,26 +14,29 @@ import {
   cardClass,
   inputClass,
   primaryButtonClass,
+  smallButtonClass,
   tableClass,
 } from '@/components/setup/styles';
 import { Link, useRouter } from '@/i18n/navigation';
 import { takeFlashMessage } from '@/lib/flash-message';
 import { localizedLabel, localizedPlural } from '@/lib/labels';
+import { canCreateRelated } from '@/lib/record-detail';
 import {
   type ListState,
-  listCell,
-  listHref,
+  listHrefAt,
   nextPageState,
+  objectListPath,
   pageNumber,
   previousPageState,
   recordPath,
+  relatedListPath,
   sortState,
 } from '@/lib/record-list';
-import { FormulaError } from './detail/field-value';
 import { DeleteRecordDialog } from './delete-record-dialog';
 import { HelpTip } from './help-tip';
 import { RecordFormDialog } from './form/record-form-dialog';
 import { ObjectIcon } from './object-icon';
+import { RecordCell } from './record-cell';
 
 type Props = {
   describe: RecordObjectDescribe;
@@ -36,17 +44,16 @@ type Props = {
   page: RecordListResponse;
   /** The URL's list settings were refused, so the first page is shown. */
   reset: boolean;
+  /** 「すべて表示」 of a related list: only the children of `parent`, with the list's columns. */
+  related?: { info: RelatedListInfo; parent: { objectApiName: string; id: string; name: string } };
 };
-
-const smallButtonClass =
-  'inline-flex h-7 items-center rounded border border-input bg-white px-2 text-xs hover:bg-muted';
 
 /**
  * List view (prototype "List"): record count, title, search, 新規, sortable
  * columns from the page layout, row Edit / Delete, 前へ / 次へ. Buttons only
  * appear with the matching object permission (the API enforces it too).
  */
-export function RecordListView({ describe, state, page, reset }: Props) {
+export function RecordListView({ describe, state, page, reset, related }: Props) {
   const t = useTranslations('RecordList');
   const locale = useLocale();
   const router = useRouter();
@@ -66,14 +73,23 @@ export function RecordListView({ describe, state, page, reset }: Props) {
   }, []);
 
   const { permissions } = describe;
-  const columns = describe.listColumns.flatMap((name) => {
+  const columns = (related?.info.columns ?? describe.listColumns).flatMap((name) => {
     const field = describe.fields.find((f) => f.apiName === name);
     return field ? [field] : [];
   });
   const hasActions = permissions.edit || permissions.delete;
   const previous = previousPageState(state);
   const next = page.nextCursor ? nextPageState(state, page.nextCursor) : null;
-  const href = (s: ListState) => listHref(describe.apiName, s);
+  const path = related
+    ? relatedListPath(
+        related.parent.objectApiName,
+        related.parent.id,
+        related.info.objectApiName,
+        related.info.fieldApiName,
+      )
+    : objectListPath(describe.apiName);
+  const href = (s: ListState) => listHrefAt(path, s);
+  const canCreate = related ? canCreateRelated(related.info, describe) : permissions.create;
 
   function onSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -82,13 +98,23 @@ export function RecordListView({ describe, state, page, reset }: Props) {
 
   return (
     <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-4 p-5">
+      {related && (
+        <Link
+          href={recordPath(related.parent.objectApiName, related.parent.id)}
+          className="text-sm text-primary hover:underline"
+        >
+          ← {t('backToRecord', { name: related.parent.name })}
+        </Link>
+      )}
       <section className={`${cardClass} flex flex-wrap items-center gap-3 px-5 py-4`}>
         <ObjectIcon describe={describe} />
         <div className="flex-[1_1_200px]">
           <div className="text-xs text-[#5C5C5C]" data-testid="record-count">
             {t('count', { count: page.totalCount })}
           </div>
-          <h1 className="m-0 text-xl font-bold">{localizedPlural(describe, locale)}</h1>
+          <h1 className="m-0 text-xl font-bold">
+            {related ? localizedLabel(related.info, locale) : localizedPlural(describe, locale)}
+          </h1>
         </div>
         <form role="search" onSubmit={onSearch} className="flex gap-2">
           <input
@@ -104,7 +130,7 @@ export function RecordListView({ describe, state, page, reset }: Props) {
             {t('searchButton')}
           </button>
         </form>
-        {permissions.create && (
+        {canCreate && (
           <button
             type="button"
             className={primaryButtonClass}
@@ -117,7 +143,7 @@ export function RecordListView({ describe, state, page, reset }: Props) {
 
       <StatusMessage status={status} />
 
-      <section className={`${cardClass} overflow-x-auto`}>
+      <section className={`${cardClass} relative overflow-x-auto`}>
         <table className={`${tableClass} min-w-[640px]`} data-testid="record-table">
           <thead>
             <tr>
@@ -185,27 +211,9 @@ export function RecordListView({ describe, state, page, reset }: Props) {
             {page.records.map((record) => (
               <tr key={record.id} data-testid="record-row">
                 {columns.map((field) => {
-                  const cell = listCell(describe.apiName, record, field);
-                  const content =
-                    cell.kind === 'record' ? (
-                      <Link href={cell.href} className="text-primary hover:underline">
-                        {cell.text}
-                      </Link>
-                    ) : cell.kind === 'external' ? (
-                      <a
-                        href={cell.href}
-                        className="text-primary hover:underline"
-                        {...(field.type === 'url'
-                          ? { target: '_blank', rel: 'noopener noreferrer' }
-                          : {})}
-                      >
-                        {cell.text}
-                      </a>
-                    ) : cell.kind === 'text' ? (
-                      cell.text
-                    ) : cell.kind === 'error' ? (
-                      <FormulaError text={cell.text} message={cell.message} locale={locale} />
-                    ) : null;
+                  const content = (
+                    <RecordCell objectApiName={describe.apiName} record={record} field={field} />
+                  );
                   return field.isNameField ? (
                     <th key={field.apiName} scope="row" className="font-semibold">
                       {content}
@@ -276,10 +284,20 @@ export function RecordListView({ describe, state, page, reset }: Props) {
         <RecordFormDialog
           describe={describe}
           recordId={form.recordId}
+          parent={
+            related && form.recordId === null
+              ? {
+                  fieldApiName: related.info.fieldApiName,
+                  id: related.parent.id,
+                  name: related.parent.name,
+                }
+              : null
+          }
+          onCreatedMore={() => router.refresh()}
           onClose={() => setForm(null)}
           onSaved={(record, created) => {
             setForm(null);
-            if (created) {
+            if (created && !related) {
               // Like Salesforce: a new record opens on its own page.
               router.push(recordPath(describe.apiName, record.id));
               return;

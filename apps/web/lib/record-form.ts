@@ -80,15 +80,7 @@ export function isEditable(
 ): boolean {
   if (field.readOnly || isAutoNumbered(field, describe)) return false;
   // A detail record keeps its master unless reparenting is allowed (the API refuses it too).
-  if (
-    field.type === 'master_detail' &&
-    field.config.allow_reparenting !== true &&
-    initialStored !== undefined &&
-    initialStored !== null
-  ) {
-    return false;
-  }
-  return true;
+  return !isMasterLocked(field, initialStored);
 }
 
 // --- numbers ------------------------------------------------------------------------------
@@ -257,7 +249,10 @@ export interface FormStart {
  * default and the picklist default ("first value as default"), as the API
  * would fill them (shared defaultFieldValue()).
  */
-export function newRecordStart(fields: readonly RecordDescribeField[]): FormStart {
+export function newRecordStart(
+  fields: readonly RecordDescribeField[],
+  parent: FormParent | null = null,
+): FormStart {
   const values: FormValues = {};
   for (const field of fields) {
     values[field.apiName] =
@@ -265,7 +260,46 @@ export function newRecordStart(fields: readonly RecordDescribeField[]): FormStar
         ? ''
         : toFormValue(field, defaultFieldValue(field, field.defaultValue));
   }
+  if (parent && parent.fieldApiName in values) {
+    values[parent.fieldApiName] = { id: parent.id, name: parent.name };
+  }
   return { values, stored: {} };
+}
+
+/** The parent of a record created from a related list (「+ 新規」). */
+export interface FormParent {
+  /** The lookup / master-detail field of the new record that points at the parent. */
+  fieldApiName: string;
+  id: string;
+  name: string;
+}
+
+/**
+ * Adds the parent to the body when its field is not on the page layout: the
+ * form cannot show it, but the new record must still belong to the parent.
+ * When the form shows the field, what the user left in it counts.
+ */
+export function withParent(
+  data: Record<string, unknown>,
+  fields: readonly Pick<RecordDescribeField, 'apiName'>[],
+  parent: FormParent | null,
+): Record<string, unknown> {
+  if (!parent || fields.some((f) => f.apiName === parent.fieldApiName)) return data;
+  return { ...data, [parent.fieldApiName]: parent.id };
+}
+
+/** Whether an existing detail record's master is fixed (reparenting not allowed). */
+export function isMasterLocked(
+  field: Pick<RecordDescribeField, 'type' | 'readOnly' | 'config'>,
+  stored: unknown,
+): boolean {
+  return (
+    field.type === 'master_detail' &&
+    !field.readOnly &&
+    field.config.allow_reparenting !== true &&
+    stored !== undefined &&
+    stored !== null
+  );
 }
 
 /** Starting values of an existing record: its current values. */

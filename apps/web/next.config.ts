@@ -20,6 +20,14 @@ const nextConfig: NextConfig = {
    */
   distDir: process.env.NEXT_DIST_DIR || '.next',
   transpilePackages: ['@novacrm/shared'],
+  experimental: {
+    /**
+     * Attachments go through the /api rewrite below. Next.js cuts bodies off
+     * at 10 MB by default (the upload then hangs), but a file of the allowed
+     * 10 MB (ATTACHMENT_LIMITS.maxBytes) is larger with its multipart headers.
+     */
+    proxyClientMaxBodySize: '12mb',
+  },
   /**
    * Browser → /api/* → API. Same-origin requests keep the session cookie
    * first-party (it is SameSite=Lax), also when web and API are deployed on

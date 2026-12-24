@@ -1,3 +1,5 @@
+import { ATTACHMENT_FORM_FIELD, UPLOAD_HEADER } from '@novacrm/shared';
+
 /**
  * Error from an API call, as the UI shows it. The API sends every message in
  * both languages (`{ code, message: { ja, en }, details }`, see ApiErrorBody
@@ -62,22 +64,42 @@ export async function apiRequest<T>(
   const hasBody = method !== 'GET' && method !== 'DELETE';
   // The API refuses state-changing requests (DELETE too) without this type (CSRF defence).
   const sendsJsonType = method !== 'GET';
+  return send<T>(
+    path,
+    {
+      method,
+      headers: sendsJsonType ? { 'content-type': 'application/json' } : {},
+      body: hasBody ? JSON.stringify(options.body ?? {}) : undefined,
+    },
+    options.locale,
+  );
+}
+
+/** Browser-side upload of one file (multipart; the only requests that are not JSON). */
+export function apiUpload<T>(path: string, file: File, locale: string): Promise<ApiResult<T>> {
+  const body = new FormData();
+  body.append(ATTACHMENT_FORM_FIELD, file, file.name);
+  // The browser sets the multipart content type (with its boundary) itself.
+  return send<T>(path, { method: 'POST', headers: { [UPLOAD_HEADER]: '1' }, body }, locale);
+}
+
+async function send<T>(
+  path: string,
+  init: { method: string; headers: Record<string, string>; body?: BodyInit },
+  locale: string,
+): Promise<ApiResult<T>> {
   try {
     const res = await fetch(`/api${path}`, {
-      method,
-      headers: {
-        accept: 'application/json',
-        'accept-language': options.locale,
-        ...(sendsJsonType ? { 'content-type': 'application/json' } : {}),
-      },
-      body: hasBody ? JSON.stringify(options.body ?? {}) : undefined,
+      method: init.method,
+      headers: { accept: 'application/json', 'accept-language': locale, ...init.headers },
+      body: init.body,
       credentials: 'same-origin',
     });
     // 204 No Content (DELETE) has no body.
     const body: unknown = res.status === 204 ? null : await res.json().catch(() => null);
     return res.ok
       ? { ok: true, data: body as T }
-      : { ok: false, error: parseApiError(res.status, body, options.locale) };
+      : { ok: false, error: parseApiError(res.status, body, locale) };
   } catch {
     return {
       ok: false,

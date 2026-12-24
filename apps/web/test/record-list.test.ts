@@ -4,6 +4,8 @@ import {
   type ListState,
   listCell,
   listHref,
+  listHrefAt,
+  relatedListPath,
   MAX_CURSOR_HISTORY_CHARS,
   nextPageState,
   pageNumber,
@@ -32,6 +34,12 @@ describe('list state in the URL', () => {
     const params = Object.fromEntries(new URL(href, 'http://h').searchParams);
     expect(parseListState(params)).toEqual(state);
     expect(listHref('Account', base)).toBe('/o/Account');
+  });
+
+  it('a related list keeps the same state under its own path', () => {
+    const path = relatedListPath('Account', 'a b', 'Proj__c', 'Account__c');
+    expect(path).toBe('/o/Account/a%20b/related/Proj__c/Account__c');
+    expect(listHrefAt(path, { ...base, q: 'x' })).toBe(`${path}?q=x`);
   });
 
   it('builds the API query of the current page', () => {

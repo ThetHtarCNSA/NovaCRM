@@ -18,16 +18,19 @@ import {
   buildRecordData,
   editRecordStart,
   type FormIssue,
+  type FormParent,
   type FormStart,
   type FormValue,
   type FormValues,
   formFields,
   formValueChanged,
   isEditable,
+  isMasterLocked,
   isWideField,
   newRecordStart,
   splitServerErrors,
   validateForm,
+  withParent,
 } from '@/lib/record-form';
 import { useUnsavedChangesGuard } from '@/lib/use-unsaved-changes';
 import { HelpTip } from '../help-tip';
@@ -37,9 +40,13 @@ type Props = {
   describe: RecordObjectDescribe;
   /** The record to edit; null: a new record. */
   recordId: string | null;
+  /** New record from a related list: the parent already filled in. */
+  parent?: FormParent | null;
   onClose: () => void;
   /** After 保存 (not after 保存して新規, which keeps the dialog open). */
   onSaved: (record: RecordDetail, created: boolean) => void;
+  /** After 保存して新規: a record was created and the dialog is still open. */
+  onCreatedMore?: () => void;
 };
 
 type Load = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready' };
@@ -54,7 +61,14 @@ const recordsPath = (objectApiName: string, id?: string) =>
  * read-only fields disabled. Values are checked with the shared rules before
  * sending; the API's field errors are shown under each input.
  */
-export function RecordFormDialog({ describe, recordId, onClose, onSaved }: Props) {
+export function RecordFormDialog({
+  describe,
+  recordId,
+  parent = null,
+  onClose,
+  onSaved,
+  onCreatedMore,
+}: Props) {
   const t = useTranslations('RecordForm');
   const tCommon = useTranslations('Common');
   const locale = useLocale();
@@ -65,7 +79,7 @@ export function RecordFormDialog({ describe, recordId, onClose, onSaved }: Props
   const [load, setLoad] = useState<Load>(() =>
     mode === 'create' ? { state: 'ready' } : { state: 'loading' },
   );
-  const [start, setStart] = useState<FormStart>(() => newRecordStart(fields));
+  const [start, setStart] = useState<FormStart>(() => newRecordStart(fields, parent));
   const [values, setValues] = useState<FormValues>(() => start.values);
   // Remounts the inputs (e.g. the rich text editor) when the form is reset.
   const [formKey, setFormKey] = useState(0);
@@ -147,7 +161,10 @@ export function RecordFormDialog({ describe, recordId, onClose, onSaved }: Props
       focusFirstError();
       return;
     }
-    const data = buildRecordData(input);
+    const data =
+      mode === 'create'
+        ? withParent(buildRecordData(input), fields, parent)
+        : buildRecordData(input);
     if (mode === 'edit' && Object.keys(data).length === 0) {
       onClose();
       return;
@@ -175,13 +192,14 @@ export function RecordFormDialog({ describe, recordId, onClose, onSaved }: Props
       return;
     }
     if (andNew) {
-      const fresh = newRecordStart(fields);
+      const fresh = newRecordStart(fields, parent);
       setStart(fresh);
       setValues(fresh.values);
       setIssues({});
       setFormKey((k) => k + 1);
       setNotice(t('createdNotice', { name: result.data.name }));
       bodyRef.current?.scrollTo({ top: 0 });
+      onCreatedMore?.();
       return;
     }
     onSaved(result.data, mode === 'create');
@@ -269,6 +287,7 @@ export function RecordFormDialog({ describe, recordId, onClose, onSaved }: Props
                   const labelId = `${base}-label`;
                   const helpId = `${base}-help`;
                   const errorId = `${base}-error`;
+                  const lockedId = `${base}-locked`;
                   const issue = issues[field.apiName];
                   const error = issue ? issueText(issue) : serverErrors[field.apiName];
                   const stored = start.stored[field.apiName];
@@ -277,10 +296,15 @@ export function RecordFormDialog({ describe, recordId, onClose, onSaved }: Props
                     describe,
                     mode === 'edit' ? stored : undefined,
                   );
+                  const masterLocked = mode === 'edit' && isMasterLocked(field, stored);
                   const label = localizedLabel(field, locale);
                   const group = GROUP_INPUT_TYPES.includes(field.type);
                   const describedBy =
-                    [field.helpText ? helpId : null, error ? errorId : null]
+                    [
+                      field.helpText ? helpId : null,
+                      masterLocked ? lockedId : null,
+                      error ? errorId : null,
+                    ]
                       .filter(Boolean)
                       .join(' ') || undefined;
                   return (
@@ -317,6 +341,11 @@ export function RecordFormDialog({ describe, recordId, onClose, onSaved }: Props
                         mode={mode}
                         stored={stored}
                       />
+                      {masterLocked && (
+                        <p id={lockedId} className="text-xs text-muted-foreground">
+                          {t('masterLocked')}
+                        </p>
+                      )}
                       {error && (
                         <p id={errorId} className="text-xs text-destructive">
                           {error}

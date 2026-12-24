@@ -2,15 +2,24 @@ import type { RecordDescribeField } from '@novacrm/shared';
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { FieldValue } from '@/components/records/detail/field-value';
+import { HistorySection } from '@/components/records/detail/history-section';
+import { NotesAttachmentsSection } from '@/components/records/detail/notes-attachments-section';
+import { RelatedListCard } from '@/components/records/detail/related-list-card';
 import { StagePath } from '@/components/records/detail/stage-path';
-import { UnbuiltSections } from '@/components/records/detail/unbuilt-sections';
 import { HelpTip } from '@/components/records/help-tip';
 import { ObjectIcon } from '@/components/records/object-icon';
 import { RecordPageActions } from '@/components/records/record-page-actions';
 import { cardClass } from '@/components/setup/styles';
 import { Link } from '@/i18n/navigation';
 import { localizedLabel, localizedPlural } from '@/lib/labels';
-import { loadDescribe, loadRecord } from '@/lib/load-records';
+import {
+  loadAttachments,
+  loadDescribe,
+  loadHistory,
+  loadNotes,
+  loadRecord,
+  loadRelatedLists,
+} from '@/lib/load-records';
 import {
   canChangeStage,
   highlightFields,
@@ -19,6 +28,7 @@ import {
   stagePathField,
   storedStage,
 } from '@/lib/record-detail';
+import { formatDateTime, recordApiPath } from '@/lib/record-extras';
 import { objectListPath } from '@/lib/record-list';
 
 type Props = {
@@ -33,9 +43,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 /**
  * Record page (prototype "Record detail"): header with 編集 / 削除, highlights
- * panel, Opportunity stage path, the page layout's fields and system
- * information. Related lists, field history, notes and activity come later
- * (UnbuiltSections).
+ * panel, Opportunity stage path, the page layout's fields, system
+ * information, related lists, メモ & 添付ファイル and 項目履歴 (the last two only
+ * while the object's setting is on). Activity comes in Milestone 6.
  */
 export default async function RecordPage({ params }: Props) {
   const { locale, objectApiName, recordId } = await params;
@@ -45,15 +55,17 @@ export default async function RecordPage({ params }: Props) {
     loadDescribe(objectApiName, locale),
     loadRecord(objectApiName, recordId, locale),
   ]);
+  const [relatedLists, notes, attachments, history] = await Promise.all([
+    loadRelatedLists(describe.apiName, record.id, locale),
+    describe.notesAndAttachments ? loadNotes(describe.apiName, record.id, locale) : null,
+    describe.notesAndAttachments ? loadAttachments(describe.apiName, record.id, locale) : null,
+    describe.trackFieldHistory ? loadHistory(describe.apiName, record.id, locale) : null,
+  ]);
+  const parent = { objectApiName: describe.apiName, id: record.id, name: record.name };
   const highlights = highlightFields(describe);
   const fields = layoutFields(describe);
   const stageField = stagePathField(describe);
-  const at = (iso: string) =>
-    new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'ja-JP', {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-      timeZone: 'Asia/Tokyo',
-    }).format(new Date(iso));
+  const at = (iso: string) => formatDateTime(iso, locale);
 
   const label = (field: RecordDescribeField) => (
     <>
@@ -159,7 +171,34 @@ export default async function RecordPage({ params }: Props) {
         </dl>
       </section>
 
-      <UnbuiltSections />
+      {relatedLists.map(({ list, describe: child }) => (
+        <RelatedListCard
+          key={`${list.objectApiName}.${list.fieldApiName}`}
+          parent={parent}
+          list={list}
+          describe={child}
+        />
+      ))}
+
+      {notes && attachments && (
+        <NotesAttachmentsSection
+          key={record.id}
+          path={recordApiPath(describe.apiName, record.id)}
+          canEdit={describe.permissions.edit}
+          initialNotes={notes}
+          initialFiles={attachments}
+        />
+      )}
+
+      {history && (
+        <HistorySection
+          // Starts again from the newest rows when something was changed.
+          key={`${record.id}|${history.entries[0]?.id ?? ''}|${history.totalCount}`}
+          objectApiName={describe.apiName}
+          recordId={record.id}
+          initial={history}
+        />
+      )}
     </div>
   );
 }
