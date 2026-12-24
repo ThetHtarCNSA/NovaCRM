@@ -11,10 +11,12 @@ import { MetadataModule } from './modules/metadata/metadata.module';
 import { PermissionsModule } from './modules/permissions/permissions.module';
 import { RecordsModule } from './modules/records/records.module';
 import { UsersModule } from './modules/users/users.module';
+import { StorageModule } from './storage/storage.module';
 
 @Module({
   imports: [
     DatabaseModule,
+    StorageModule,
     HealthModule,
     AuthModule,
     PermissionsModule,

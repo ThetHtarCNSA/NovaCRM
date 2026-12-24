@@ -1,5 +1,5 @@
 import { type ColumnType, type Generated, Kysely, PostgresDialect } from 'kysely';
-import type { FieldTypeKey, RollUpRecalcStatus } from '@novacrm/shared';
+import type { FieldTypeKey, LocalizedText, RollUpRecalcStatus } from '@novacrm/shared';
 import { Pool } from 'pg';
 
 /**
@@ -206,6 +206,55 @@ export interface SessionsTable extends TenantScoped {
   user_agent: string | null;
 }
 
+/**
+ * Field history (migration 0012). Append-only for the app role; rows go away
+ * only with their record or field (cascade).
+ */
+export interface RecordHistoryTable {
+  id: Generated<string>;
+  tenant_id: string;
+  record_id: string;
+  /** Order of the rows (bigint identity: pg returns a string). */
+  seq: Generated<string>;
+  event: 'created' | 'updated';
+  /** null exactly on the created row. */
+  field_id: string | null;
+  /** Stored value (as in records.data); null = blank, or not recorded for this type. */
+  old_value: ColumnType<unknown, string | null, never>;
+  new_value: ColumnType<unknown, string | null, never>;
+  /** Display values at the time of the change, in both languages. */
+  old_display: ColumnType<LocalizedText | null, string | null, never>;
+  new_display: ColumnType<LocalizedText | null, string | null, never>;
+  changed_by: string;
+  changed_at: ColumnType<Date, Date | string | undefined, never>;
+}
+
+export interface NotesTable {
+  id: Generated<string>;
+  tenant_id: string;
+  record_id: string;
+  title: string;
+  body: string;
+  created_by: string;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_by: string;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+export interface AttachmentsTable {
+  id: Generated<string>;
+  tenant_id: string;
+  record_id: string;
+  file_name: string;
+  /** Detected from the content by the server. */
+  content_type: string;
+  size_bytes: number;
+  /** Key of the content in StorageService. */
+  storage_key: string;
+  created_by: string;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+}
+
 export interface Database {
   tenants: TenantsTable;
   profiles: ProfilesTable;
@@ -220,6 +269,9 @@ export interface Database {
   field_permissions: FieldPermissionsTable;
   sessions: SessionsTable;
   records: RecordsTable;
+  record_history: RecordHistoryTable;
+  notes: NotesTable;
+  attachments: AttachmentsTable;
 }
 
 export function createDatabase(connectionString: string, maxConnections = 10): Kysely<Database> {

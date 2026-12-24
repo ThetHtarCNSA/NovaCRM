@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+  canTrackHistory,
   type CreateFieldInput,
   extractFieldReferences,
   FIELD_TYPES,
@@ -9,6 +10,7 @@ import {
   type FieldTypeKey,
   fieldOptionIssues,
   type FormulaReturnType,
+  HISTORY_LIMITS,
   joinFieldSettings,
   lookupOnDeleteIssues,
   MASTER_DETAIL_LIMITS,
@@ -170,6 +172,8 @@ export class FieldsService {
     });
     const { columns, config } = splitFieldSettings(settings);
 
+    if (input.trackHistory) await this.checkHistoryTracking(trx, object.id, input.type);
+
     const last = await trx
       .selectFrom('field_definitions')
       .select((eb) => eb.fn.max('sort_order').as('max'))
@@ -315,6 +319,11 @@ export class FieldsService {
     }
     if (optionIssues.length > 0) throw invalid(optionIssues);
 
+    // Only turning it on is checked: a field already tracked stays editable.
+    if (input.trackHistory && !field.track_history) {
+      await this.checkHistoryTracking(trx, object.id, field.type);
+    }
+
     const inLayout = input.inLayout ?? field.in_layout;
     if (required && !inLayout) {
       throw invalid([
@@ -410,6 +419,32 @@ export class FieldsService {
     }
 
     return this.detail(trx, object, await findField(trx, object.id, field.api_name));
+  }
+
+  /**
+   * Whether one more field of the object may track its history: a type people
+   * enter, and at most HISTORY_LIMITS.trackedFieldsPerObject fields (400
+   * otherwise). The object row is locked FOR UPDATE, so requests at the same
+   * time cannot pass the limit together.
+   */
+  private async checkHistoryTracking(
+    trx: Trx,
+    objectId: string,
+    type: FieldTypeKey,
+  ): Promise<void> {
+    const refuse = (code: 'FIELD_HISTORY_NOT_SUPPORTED' | 'FIELD_HISTORY_LIMIT') => {
+      const params = { max: HISTORY_LIMITS.trackedFieldsPerObject };
+      // The code is also the main error: the wizard shows no error at the checkbox.
+      return new AppError(400, code, params, [{ path: 'trackHistory', code, params }]);
+    };
+    if (!canTrackHistory(type)) throw refuse('FIELD_HISTORY_NOT_SUPPORTED');
+    const { n } = await trx
+      .selectFrom('field_definitions')
+      .select((eb) => eb.fn.countAll<string>().as('n'))
+      .where('object_id', '=', objectId)
+      .where('track_history', '=', true)
+      .executeTakeFirstOrThrow();
+    if (Number(n) >= HISTORY_LIMITS.trackedFieldsPerObject) throw refuse('FIELD_HISTORY_LIMIT');
   }
 
   /**

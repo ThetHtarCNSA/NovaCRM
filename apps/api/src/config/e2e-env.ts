@@ -17,11 +17,15 @@ export interface E2eEnvironment {
   bullmqPrefix: string;
   apiPort: number;
   webPort: number;
+  /** Attachment files (relative to the repository root); emptied by db:e2e:reset. */
+  storageDir: string;
 }
 
 export const E2E_API_PORT = 4100;
 export const E2E_WEB_PORT = 3100;
 export const E2E_BULLMQ_PREFIX = 'novacrm-e2e';
+/** Fixed on purpose: db:e2e:reset deletes this folder. */
+export const E2E_STORAGE_DIR = 'storage-e2e';
 /** Redis database number of E2E runs when REDIS_URL_E2E is not set (dev uses 0). */
 export const E2E_REDIS_DB = 1;
 
@@ -67,6 +71,7 @@ export function e2eEnvironment(env: Record<string, string | undefined>): E2eEnvi
     bullmqPrefix: E2E_BULLMQ_PREFIX,
     apiPort: E2E_API_PORT,
     webPort: E2E_WEB_PORT,
+    storageDir: E2E_STORAGE_DIR,
   };
 }
 

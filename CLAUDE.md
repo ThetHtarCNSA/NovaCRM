@@ -71,7 +71,8 @@ docker-compose.yml  postgres + redis for local development
 - Field values live in `data` keyed by field api_name.
 - Add a GIN index on `data`. When a field is marked Unique or External ID, create a **partial unique expression index** for it (case-insensitive unless Case Sensitive is on).
 - Lookup / Master-Detail values store the related record id.
-- Support tables: `record_history` (field, old, new, user, time), `activities`, `notes`.
+- Support tables: `record_history` (field, old, new, user, time), `notes`, `attachments` (metadata; the
+  content is in `StorageService`), `activities` (M6).
 
 ### 5.4 Rules
 - All writes go through `RecordsService`, which: checks object permission → checks field-level security → validates by field type → assigns auto numbers → saves → writes history → recalculates roll-ups on the parent.
@@ -392,6 +393,38 @@ Its `reservedWidth` keeps room at the right end for the 6-A ✏️ (edit tabs) b
      (c) numeric **formula fields as roll-up sources** (see the M5-B TODO);
      (d) changing a formula field's **return type** must re-check the formulas that use it,
          on the same object and across relationships (see the M3-D TODO).
-6. Reports, global search, activities, notes, Kanban.
+   - Note (from M5-D, **API only**; its UI is M5-E): field history is in `record-history.ts` (writes, inside the
+     change's transaction) and `record-history.service.ts` (`GET /records/:object/:id/history`,
+     `limit` 1–100 / `cursor`, newest first by `record_history.seq`). `insertRecords()` writes the
+     "Created." row (`event = 'created'`, no field, `message {ja,en}`); updates write one row per
+     tracked field whose value really changed; a delete that clears a lookup counts as a change of the
+     record that held it. Display values are stored in ja **and** en as they were (labels renamed later do
+     not change history). Long Text, Rich Text and Text (Encrypted) store **no values**
+     (`valuesRecorded: false`, `HISTORY_WITHOUT_VALUES_TYPES`). Rows of FLS-hidden fields are left out.
+     `record_history` is append-only for the app role; rows go only with their record or field (cascade):
+     a soft delete, or turning off `track_history` / Track Field History, keeps them. The endpoint is 404
+     while the object's setting is off.
+   - Note (from M5-D): at most 20 tracked fields per object (`HISTORY_LIMITS`, 400 `FIELD_HISTORY_LIMIT`);
+     formula, roll-up and auto number → 400 `FIELD_HISTORY_NOT_SUPPORTED` (`canTrackHistory()`).
+   - Note (from M5-D): notes (`notes.service.ts`, title ≤ 80, plain-text body ≤ 32,000) and attachments
+     (`attachments.service.ts`, ≤ 10 MB) need read on the record to list / download and **edit** on the
+     record to add / change / delete; 404 while the object's `notes_and_attachments` is off. The describe
+     has `trackFieldHistory` and `notesAndAttachments` for the UI.
+   - Note (from M5-D): files are behind `StorageService` (`apps/api/src/storage/`; `LocalStorageService` in
+     `STORAGE_DIR`, default `./storage`; E2E `storage-e2e`; DB tests a temp folder). Uploads are the only non-JSON
+     requests: multipart field `file` + header `X-NovaCRM-Upload: 1` (CSRF, `JsonContentTypeMiddleware`).
+     The route is `@ManualTransaction()` (no DB connection held while receiving): permission check → receive
+     → save file → `TenantDbService.runAs()` checks again and inserts. The type is detected from the
+     content (`content-type.ts`), the client's Content-Type is ignored; downloads are always
+     `attachment` + `nosniff`. Files are deleted after the commit; files of soft-deleted records stay.
+   - Note (from M5-D): the JSON body limit is 1 MB (`configureApp()` in `app.setup.ts`, used by `main.ts` and
+     the DB tests).
+   - TODO **M5-E**: record page UI for related lists, field history and notes / attachments (replace the
+     stubs in `unbuilt-sections.tsx`), with e2e tests of the main flow.
+   - Backlog (from M5-D, not scheduled yet):
+     (a) **virus scan** of attachments (when S3 is used);
+     (b) **storage quota** per tenant;
+     (c) **field history retention policy** (Salesforce: 18 months in the UI).
+6. Reports, global search, activities, Kanban.
 7. Japanese/English polish, e2e tests, demo deploy (Render + Neon + Vercel).
 8. Production on AWS Tokyo (ap-northeast-1) — later, after approval.

@@ -783,6 +783,10 @@ export interface RecordObjectDescribe {
   color: string | null;
   deploymentStatus: 'in_development' | 'deployed';
   recordNameType: 'text' | 'auto_number';
+  /** Track Field History: GET …/history is available. */
+  trackFieldHistory: boolean;
+  /** Notes & Attachments: GET …/notes and …/attachments are available. */
+  notesAndAttachments: boolean;
   /** The caller's object permissions. */
   permissions: ObjectPermissionFlags;
   /** Visible fields: those on the page layout in layout order, then the others in field order. */

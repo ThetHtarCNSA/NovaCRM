@@ -2,6 +2,9 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { z } from 'zod';
 
+// apps/api/{src|dist}/config -> repository root
+const REPOSITORY_ROOT = resolve(__dirname, '../../../..');
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   API_PORT: z.coerce.number().int().positive().default(4000),
@@ -38,6 +41,16 @@ const envSchema = z.object({
     .refine((v) => Buffer.from(v, 'base64').length === 32 && /^[A-Za-z0-9+/]+={0,2}$/.test(v), {
       message: 'must be 32 random bytes in base64 (see .env.example)',
     }),
+  /**
+   * Folder of the attachment files (LocalStorageService). A relative path is
+   * taken from the repository root.
+   */
+  STORAGE_DIR: z
+    .string()
+    .trim()
+    .min(1)
+    .default('./storage')
+    .transform((dir) => resolve(REPOSITORY_ROOT, dir)),
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -48,8 +61,7 @@ let cached: Env | undefined;
 export function getEnv(): Env {
   if (cached) return cached;
 
-  // apps/api/{src|dist}/config -> repository root
-  const rootEnvFile = resolve(__dirname, '../../../../.env');
+  const rootEnvFile = resolve(REPOSITORY_ROOT, '.env');
   if (existsSync(rootEnvFile)) {
     process.loadEnvFile(rootEnvFile);
   }

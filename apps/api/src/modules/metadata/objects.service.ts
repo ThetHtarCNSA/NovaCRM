@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+  canTrackHistory,
   type ChildRelationship,
   CUSTOM_SUFFIX,
   type CreateObjectInput,
@@ -20,6 +21,7 @@ import { sql, type Transaction } from 'kysely';
 import { AppError, type FieldError } from '../../common/app-error';
 import type { Database } from '../../database/database';
 import { TenantDbService } from '../../database/tenant-db.service';
+import { StorageService } from '../../storage/storage.service';
 import { PermissionService } from '../permissions/permission.service';
 import { crossObjectFormulas } from './formula-metadata';
 import {
@@ -84,6 +86,7 @@ export class ObjectsService {
   constructor(
     private readonly tenantDb: TenantDbService,
     private readonly permissions: PermissionService,
+    private readonly storage: StorageService,
   ) {}
 
   async list(): Promise<ObjectSummary[]> {
@@ -281,7 +284,19 @@ export class ObjectsService {
     if (referencedBy.length > 0) {
       throw new AppError(409, 'OBJECT_IN_USE', {}, [], { referencedBy });
     }
+    // The records' attachments go with them; their files after the commit.
+    const files = await trx
+      .selectFrom('attachments as a')
+      .innerJoin('records as r', (join) =>
+        join.onRef('r.tenant_id', '=', 'a.tenant_id').onRef('r.id', '=', 'a.record_id'),
+      )
+      .select('a.storage_key')
+      .where('r.object_id', '=', current.id)
+      .execute();
     await trx.deleteFrom('object_definitions').where('id', '=', current.id).execute();
+    for (const file of files) {
+      this.tenantDb.afterCommit(() => this.storage.delete(file.storage_key));
+    }
   }
 
   // --- helpers ------------------------------------------------------------------------
@@ -387,6 +402,8 @@ export class ObjectsService {
     if (change.configChanged) {
       const def = nameFieldDefinition(change.type, { format: change.format, start: change.start });
       Object.assign(set, def.columns, { type: def.type, config: JSON.stringify(def.config) });
+      // An auto number cannot be tracked (its earlier history stays).
+      if (!canTrackHistory(def.type)) set.track_history = false;
     }
     if (Object.keys(set).length === 0) return;
 

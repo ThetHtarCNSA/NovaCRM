@@ -58,6 +58,7 @@ export default defineConfig({
         DATABASE_APP_URL: e2e.databaseAppUrl,
         REDIS_URL: e2e.redisUrl,
         BULLMQ_PREFIX: e2e.bullmqPrefix,
+        STORAGE_DIR: e2e.storageDir,
       },
     },
     {

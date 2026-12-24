@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Kysely, Transaction } from 'kysely';
 import type { AuthContext } from '../common/http';
 import type { Database } from './database';
@@ -15,10 +15,34 @@ import { withTenant } from './tenant-context';
  */
 @Injectable()
 export class TenantDbService {
+  private readonly logger = new Logger(TenantDbService.name);
+
   constructor(@Inject(DATABASE) private readonly db: Kysely<Database>) {}
 
   run<T>(tenantId: string, fn: (trx: Transaction<Database>) => Promise<T>): Promise<T> {
     return withTenant(this.db, tenantId, fn);
+  }
+
+  /**
+   * One request transaction for `auth`: `fn` can use trx(), auth() and
+   * afterCommit(). Commits when `fn` succeeds and rolls back when it throws;
+   * then the afterCommit() callbacks run (a failing one is only logged).
+   * TenantContextInterceptor calls it for every authenticated request;
+   * @ManualTransaction() handlers call it themselves.
+   */
+  async runAs<T>(auth: AuthContext, fn: () => Promise<T>): Promise<T> {
+    const afterCommit: (() => Promise<void>)[] = [];
+    const result = await this.run(auth.tenantId, (trx) =>
+      requestContext.run({ auth, trx, afterCommit }, fn),
+    );
+    for (const callback of afterCommit) {
+      try {
+        await callback();
+      } catch (error) {
+        this.logger.error('after-commit callback failed', error as Error);
+      }
+    }
+    return result;
   }
 
   /** The current request's tenant transaction. Throws if there is none. */

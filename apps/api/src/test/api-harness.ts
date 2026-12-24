@@ -3,6 +3,7 @@ import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { Kysely } from 'kysely';
 import { AppModule } from '../app.module';
+import { configureApp } from '../app.setup';
 import { hashPassword } from '../common/password';
 import type { Database } from '../database/database';
 import { withTenant } from '../database/tenant-context';
@@ -24,6 +25,7 @@ export interface ApiHarness {
 export async function startApi(): Promise<ApiHarness> {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
   const app = moduleRef.createNestApplication({ logger: false });
+  configureApp(app);
   await app.listen(0, '127.0.0.1');
   const { port } = app.getHttpServer().address() as AddressInfo;
   return { app, baseUrl: `http://127.0.0.1:${port}` };
