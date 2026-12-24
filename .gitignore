@@ -16,6 +16,10 @@ out/
 .env.*
 !.env.example
 
+# Uploaded attachments (local development and E2E tests)
+/storage/
+/storage-e2e/
+
 # Test output
 coverage/
 playwright-report/

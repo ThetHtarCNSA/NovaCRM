@@ -9,7 +9,7 @@
  * Usage: npm run db:e2e:reset
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Redis } from 'ioredis';
 import { sql } from 'kysely';
@@ -76,9 +76,13 @@ async function main(): Promise<void> {
     DATABASE_APP_URL: e2e.databaseAppUrl,
     REDIS_URL: e2e.redisUrl,
     BULLMQ_PREFIX: e2e.bullmqPrefix,
+    STORAGE_DIR: e2e.storageDir,
   };
   runScript('src/database/migrate.ts', env);
   runScript('src/database/seed.ts', env);
+
+  rmSync(resolve(API_ROOT, '../..', e2e.storageDir), { recursive: true, force: true });
+  console.log(`OK   E2E attachment files removed (${e2e.storageDir})`);
 
   const keys = await clearQueues(e2e.redisUrl, e2e.bullmqPrefix);
   console.log(`OK   E2E job queues cleared (${keys} Redis keys, prefix "${e2e.bullmqPrefix}")`);

@@ -20,6 +20,8 @@ export default tseslint.config(
       '**/.next/**',
       '**/.next-e2e/**',
       '**/coverage/**',
+      'storage/**',
+      'storage-e2e/**',
       '**/playwright-report/**',
       '**/test-results/**',
       '**/next-env.d.ts',

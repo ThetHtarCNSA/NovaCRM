@@ -18,6 +18,7 @@ describe('e2eEnvironment()', () => {
     expect(e2e.redisUrl).toBe('redis://localhost:6379/1');
     expect(e2e.bullmqPrefix).toBe('novacrm-e2e');
     expect([e2e.apiPort, e2e.webPort]).toEqual([4100, 3100]);
+    expect(e2e.storageDir).toBe('storage-e2e');
   });
 
   it('uses Redis db 1 also when REDIS_URL has no database number', () => {

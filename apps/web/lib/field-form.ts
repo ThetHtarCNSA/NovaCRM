@@ -1,4 +1,5 @@
 import {
+  canTrackHistory,
   changeFieldPermission,
   createFieldSchema,
   type CreateFieldRequest,
@@ -439,7 +440,7 @@ export function hasOption(type: FieldTypeKey, option: FieldOption): boolean {
 
 /** Track history is offered for values people enter (not computed ones). */
 export function offersTrackHistory(type: FieldTypeKey): boolean {
-  return !FIELD_TYPES[type].readOnly;
+  return canTrackHistory(type);
 }
 
 /** Formula decimal places only for numeric return types. */

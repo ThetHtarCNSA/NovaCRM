@@ -22,6 +22,8 @@ export interface RecordField extends RecordFieldMeta {
   relatedObjectId: string | null;
   /** Unique or External ID (has a unique index on records). */
   indexed: boolean;
+  /** "Track history" is on (effective only while the object tracks history). */
+  trackHistory: boolean;
   visible: boolean;
   readOnly: boolean;
 }
@@ -133,6 +135,7 @@ export async function loadRecordFields(
           ? related
           : null,
       indexed: r.unique || r.external_id,
+      trackHistory: r.track_history,
       visible: flags.visible,
       readOnly: flags.readOnly,
     };

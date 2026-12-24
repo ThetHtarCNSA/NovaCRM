@@ -1,6 +1,8 @@
 import { type DeleteImpact, MASTER_DETAIL_LIMITS } from '@novacrm/shared';
 import { sql, type Transaction } from 'kysely';
 import type { Database } from '../../database/database';
+import { loadRecordFields } from './record-fields';
+import { type ChangeContext, writeFieldHistory } from './record-history';
 
 type Trx = Transaction<Database>;
 
@@ -219,11 +221,18 @@ export async function planDelete(trx: Trx, records: DeleteSetRecord[]): Promise<
 /**
  * Applies a plan without blocking lookups: clears the lookups, then soft
  * deletes every record of the set with one new delete_batch_id. Returns it.
+ * The history of the deleted records stays (for undelete); a cleared lookup is
+ * a change of the record that held it.
  */
-export async function applyDelete(trx: Trx, plan: DeletePlan, userId: string): Promise<string> {
+export async function applyDelete(
+  trx: Trx,
+  plan: DeletePlan,
+  { tenantId, userId }: { tenantId: string; userId: string },
+): Promise<string> {
   const ids = plan.records.map((r) => r.id);
   const now = new Date();
   for (const f of plan.clearFields) {
+    await writeClearedLookupHistory(trx, { tenantId, userId, now }, f, ids);
     await trx
       .updateTable('records')
       .set({
@@ -253,4 +262,44 @@ export async function applyDelete(trx: Trx, plan: DeletePlan, userId: string): P
     .where('is_deleted', '=', false)
     .execute();
   return batchId;
+}
+
+/** History of a lookup that is about to be cleared (tracked field and object only). */
+async function writeClearedLookupHistory(
+  trx: Trx,
+  ctx: ChangeContext,
+  lookup: DeletePlan['clearFields'][number],
+  deletedIds: string[],
+): Promise<void> {
+  const object = await trx
+    .selectFrom('object_definitions')
+    .select('track_field_history')
+    .where('id', '=', lookup.objectId)
+    .executeTakeFirst();
+  if (!object?.track_field_history) return;
+  const field = (await loadRecordFields(trx, lookup.objectId, new Map())).find(
+    (f) => f.id === lookup.fieldId,
+  );
+  if (!field?.trackHistory) return;
+  // Locked: the value read here is the one the caller clears next.
+  const rows = await trx
+    .selectFrom('records')
+    .select(['id', 'data'])
+    .where('object_id', '=', lookup.objectId)
+    .where('is_deleted', '=', false)
+    .where(sql<boolean>`data ->> ${lookup.apiName} = any (${deletedIds}::text[])`)
+    .where('id', 'not in', deletedIds)
+    .orderBy('id')
+    .forUpdate()
+    .execute();
+  await writeFieldHistory(
+    trx,
+    ctx,
+    rows.map((r) => ({
+      recordId: r.id,
+      field,
+      before: r.data[lookup.apiName],
+      after: null,
+    })),
+  );
 }

@@ -3,7 +3,6 @@ import {
   defaultFieldValue,
   FIELD_TYPES,
   formatFieldValue,
-  formatUserName,
   maskEncryptedValue,
   type NavigationTab,
   type ObjectAction,
@@ -44,14 +43,16 @@ import { FormulaValues } from './formula-values';
 import { applyDelete, collectDeleteSet, lockDeleteSet, planDelete } from './record-delete';
 import { encodeCursor, parseListQuery } from './record-query';
 import { loadRecordFields, type RecordField } from './record-fields';
+import { writeFieldHistory } from './record-history';
+import { loadUserRefs } from './user-refs';
 import { duplicateValueError, insertRecords } from './record-store';
 import { sanitizeRichText } from './rich-text';
 
 type Trx = Transaction<Database>;
-type RecordRow = Selectable<RecordsTable>;
+export type RecordRow = Selectable<RecordsTable>;
 
 /** Everything one request needs about the object it works on. */
-interface ObjectScope {
+export interface ObjectScope {
   trx: Trx;
   auth: AuthContext;
   object: ObjectRow;
@@ -107,7 +108,8 @@ const isBlank = (v: unknown) => v === null || v === undefined;
  * changed) and delete (cascades included) of a detail (rollup-engine.ts).
  * Formula fields are computed when records are read (formula-values.ts):
  * parent records of cross-object formulas are loaded in batches.
- * Field history comes later in Milestone 5.
+ * Field history is written with the change, in the same transaction
+ * (record-history.ts), and read by RecordHistoryService.
  */
 @Injectable()
 export class RecordsService {
@@ -311,6 +313,8 @@ export class RecordsService {
       color: object.color,
       deploymentStatus: object.deployment_status,
       recordNameType: object.record_name_type,
+      trackFieldHistory: object.track_field_history,
+      notesAndAttachments: object.notes_and_attachments,
       permissions: await this.permissions.objectAccess(
         { id: object.id },
         { trx: scope.trx, auth: scope.auth },
@@ -456,6 +460,7 @@ export class RecordsService {
       else if (isBlank(value)) delete data[field.apiName];
       else data[field.apiName] = this.toStored(scope, field, value);
     }
+    const now = new Date();
     try {
       await scope.trx
         .updateTable('records')
@@ -464,12 +469,30 @@ export class RecordsService {
           data: JSON.stringify(data),
           owner_id: input.ownerId ?? row.owner_id,
           updated_by: scope.auth.userId,
-          updated_at: new Date(),
+          updated_at: now,
         })
         .where('id', '=', row.id)
         .execute();
     } catch (error) {
       throw duplicateValueError(error, this.uniqueFields(scope)) ?? error;
+    }
+    if (scope.object.track_field_history) {
+      await writeFieldHistory(
+        scope.trx,
+        { tenantId: scope.auth.tenantId, userId: scope.auth.userId, now },
+        scope.fields
+          .filter((field) => values.has(field))
+          .map((field) => ({
+            recordId: row.id,
+            field,
+            before: field.isNameField ? row.name : row.data[field.apiName],
+            after: field.isNameField ? name : data[field.apiName],
+          })),
+        // Encrypting the same text again gives another ciphertext.
+        ({ field, before, after }) =>
+          field.type === 'encrypted_text' &&
+          this.decrypt(scope, field, before) === this.decrypt(scope, field, after),
+      );
     }
     await recalculateForDetailChanges(scope.trx, scope.object.id, [
       { before: row.data, after: data },
@@ -505,7 +528,7 @@ export class RecordsService {
         { blocking: plan.blocking },
       );
     }
-    const deleteBatchId = await applyDelete(scope.trx, plan, scope.auth.userId);
+    const deleteBatchId = await applyDelete(scope.trx, plan, scope.auth);
     await this.recalculateAfterDelete(
       scope.trx,
       plan.records.map((r) => r.id),
@@ -548,6 +571,22 @@ export class RecordsService {
         rows.map((data) => ({ before: data, after: null })),
       );
     }
+  }
+
+  /**
+   * A live record with its scope, for what belongs to a record (history,
+   * notes, attachments): same access rules and errors as the record itself.
+   * With action 'edit' the record cannot be deleted until the transaction ends.
+   */
+  async open(
+    objectApiName: string,
+    id: string,
+    action: 'read' | 'edit',
+    locale?: string,
+  ): Promise<{ scope: ObjectScope; record: RecordRow }> {
+    const write = action === 'edit';
+    const scope = await this.scope(objectApiName, action, locale, write);
+    return { scope, record: await this.findRow(scope, id, write ? 'key share' : false) };
   }
 
   // --- scope --------------------------------------------------------------------------
@@ -643,14 +682,19 @@ export class RecordsService {
     };
   }
 
-  private async findRow(scope: ObjectScope, id: string, lock = false): Promise<RecordRow> {
+  private async findRow(
+    scope: ObjectScope,
+    id: string,
+    lock: boolean | 'key share' = false,
+  ): Promise<RecordRow> {
     let query = scope.trx
       .selectFrom('records')
       .selectAll()
       .where('id', '=', id)
       .where('object_id', '=', scope.object.id)
       .where('is_deleted', '=', false);
-    if (lock) query = query.forUpdate();
+    if (lock === 'key share') query = query.forKeyShare();
+    else if (lock) query = query.forUpdate();
     const row = await query.executeTakeFirst();
     if (!row) throw new AppError(404, 'NOT_FOUND');
     return row;
@@ -866,20 +910,7 @@ export class RecordsService {
     }
 
     const userIds = new Set(rows.flatMap((r) => [r.owner_id, r.created_by, r.updated_by]));
-    const users = await scope.trx
-      .selectFrom('users')
-      .select(['id', 'last_name', 'first_name'])
-      .where('id', 'in', [...userIds])
-      .execute();
-    const userRef = (id: string) => {
-      const u = users.find((x) => x.id === id);
-      return {
-        id,
-        name: u
-          ? formatUserName({ lastName: u.last_name, firstName: u.first_name }, scope.locale)
-          : '',
-      };
-    };
+    const userRef = await loadUserRefs(scope.trx, userIds, scope.locale);
 
     const formulas = await FormulaValues.prepare(
       scope.trx,

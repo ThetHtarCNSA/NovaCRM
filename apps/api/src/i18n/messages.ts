@@ -50,6 +50,13 @@ const ja = {
   RECORD_REPARENTING_NOT_ALLOWED:
     'この主従関係項目は親の変更（親の付け替え）が許可されていないため、作成後は変更できません。',
   RECORD_DELETED: '「{name}」を削除しました。',
+  RECORD_HISTORY_CREATED: '作成されました。',
+  ATTACHMENT_TOO_LARGE: 'ファイルサイズは{max}MB以下にしてください。',
+  ATTACHMENT_EMPTY: '空のファイルは添付できません。',
+  ATTACHMENT_FILE_MISSING: '添付ファイルの本体が見つかりません。管理者に連絡してください。',
+  UPLOAD_INVALID:
+    'アップロードの形式が正しくありません。multipart/form-data の「file」に1つのファイルを指定してください。',
+  UPLOAD_HEADER_REQUIRED: 'アップロードには X-NovaCRM-Upload: 1 ヘッダーが必要です。',
   RECORD_DELETED_WITH_DETAILS: '「{name}」を削除しました。関連する {details} も削除されました。',
   INTERNAL_ERROR: 'サーバーエラーが発生しました。しばらくしてから再試行してください。',
   // Field-level validation errors
@@ -71,6 +78,8 @@ const ja = {
   FIELD_OPTION_NOT_ALLOWED: 'このデータ型ではこの設定は使用できません。',
   FIELD_REQUIRED_IN_LAYOUT: '必須項目はページレイアウトから外せません。',
   FIELD_MASTER_DETAIL_CUSTOM_ONLY: '主従関係はカスタムオブジェクトにのみ作成できます。',
+  FIELD_HISTORY_LIMIT: '履歴管理できる項目は1つのオブジェクトにつき{max}個までです。',
+  FIELD_HISTORY_NOT_SUPPORTED: '数式、積み上げ集計、自動採番の項目は履歴管理できません。',
   FIELD_MASTER_DETAIL_LIMIT: '1つのオブジェクトに作成できる主従関係は2つまでです。',
   FIELD_MASTER_DETAIL_SELF: '主従関係で自分自身のオブジェクトを主にすることはできません。',
   FIELD_MASTER_DETAIL_CIRCULAR: '主従関係が循環するため作成できません。',
@@ -150,6 +159,14 @@ const en: Record<MessageKey, string> = {
   RECORD_REPARENTING_NOT_ALLOWED:
     'This master-detail field does not allow reparenting, so it cannot change after the record is created.',
   RECORD_DELETED: '"{name}" was deleted.',
+  RECORD_HISTORY_CREATED: 'Created.',
+  ATTACHMENT_TOO_LARGE: 'The file must be {max} MB or smaller.',
+  ATTACHMENT_EMPTY: 'An empty file cannot be attached.',
+  ATTACHMENT_FILE_MISSING:
+    'The content of this attachment could not be found. Contact your administrator.',
+  UPLOAD_INVALID:
+    'The upload is not valid. Send exactly one file in the multipart/form-data field "file".',
+  UPLOAD_HEADER_REQUIRED: 'Uploads must send the header X-NovaCRM-Upload: 1.',
   RECORD_DELETED_WITH_DETAILS: '"{name}" was deleted. Also deleted: {details}.',
   INTERNAL_ERROR: 'A server error occurred. Please try again later.',
   FIELD_REQUIRED: 'This field is required.',
@@ -171,6 +188,9 @@ const en: Record<MessageKey, string> = {
   FIELD_REQUIRED_IN_LAYOUT: 'Required fields cannot be removed from the page layout.',
   FIELD_MASTER_DETAIL_CUSTOM_ONLY:
     'Master-detail relationships can only be created on custom objects.',
+  FIELD_HISTORY_LIMIT: 'An object can track the history of at most {max} fields.',
+  FIELD_HISTORY_NOT_SUPPORTED:
+    'The history of formula, roll-up summary and auto number fields cannot be tracked.',
   FIELD_MASTER_DETAIL_LIMIT: 'An object can have at most 2 master-detail relationships.',
   FIELD_MASTER_DETAIL_SELF: 'An object cannot be its own master.',
   FIELD_MASTER_DETAIL_CIRCULAR: 'This master-detail relationship would create a cycle.',

@@ -17,6 +17,8 @@ export interface AuthContext {
  */
 export interface HttpRequest extends IncomingMessage {
   ip?: string;
+  /** The full path, also inside middleware mounted on a route. */
+  originalUrl?: string;
   body?: unknown;
   /** Set by AuthGuard on every authenticated request. */
   auth?: AuthContext;

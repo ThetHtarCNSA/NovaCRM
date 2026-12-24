@@ -4,6 +4,8 @@ dist
 .next-e2e
 dist-e2e
 coverage
+/storage/
+/storage-e2e/
 playwright-report
 test-results
 package-lock.json

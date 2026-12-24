@@ -2,6 +2,7 @@ import { sql, type Transaction } from 'kysely';
 import { AppError } from '../../common/app-error';
 import type { Database } from '../../database/database';
 import { allocateFieldNumbers, allocateRecordNameNumbers, displayAutoNumber } from './auto-number';
+import { writeCreatedHistory } from './record-history';
 
 type Trx = Transaction<Database>;
 
@@ -40,6 +41,9 @@ export interface StoredRecord {
  * inserts do not. The auto number counters are then taken with
  * UPDATE ... RETURNING (see auto-number.ts).
  *
+ * When the object has Track Field History on, each record gets its "Created."
+ * history row.
+ *
  * A value that breaks a Unique / External ID field → 409
  * RECORD_DUPLICATE_VALUE with the field in details.fields.
  */
@@ -53,7 +57,7 @@ export async function insertRecords(
   if (records.length === 0) return [];
   const object = await trx
     .selectFrom('object_definitions')
-    .select(['id', 'record_name_type'])
+    .select(['id', 'record_name_type', 'track_field_history'])
     .where('id', '=', objectId)
     .forKeyShare()
     .executeTakeFirst();
@@ -95,11 +99,24 @@ export async function insertRecords(
     };
   });
 
+  let saved: StoredRecord[];
   try {
-    return await trx.insertInto('records').values(rows).returning(['id', 'name', 'data']).execute();
+    saved = await trx
+      .insertInto('records')
+      .values(rows)
+      .returning(['id', 'name', 'data'])
+      .execute();
   } catch (error) {
     throw duplicateValueError(error, uniqueFields) ?? error;
   }
+  if (object.track_field_history) {
+    await writeCreatedHistory(
+      trx,
+      { ...ctx, now },
+      saved.map((r) => r.id),
+    );
+  }
+  return saved;
 }
 
 /**
