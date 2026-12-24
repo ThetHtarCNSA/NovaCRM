@@ -3,6 +3,7 @@ import {
   normalizeDate,
   normalizeDateTime,
   normalizeDecimal,
+  normalizeSearchText,
   normalizeTime,
   RECORD_FILTER_OPERATORS,
   RECORD_LIST_LIMITS,
@@ -23,7 +24,8 @@ import type { RecordField } from './record-fields';
  *   limit=50                 1–200
  *   cursor=…                 nextCursor of the previous page
  *   sort=Amount&dir=desc     a sortable field or createdAt / updatedAt (default createdAt desc)
- *   q=さくら                  search in the record name and text fields
+ *   q=さくら                  search in the record name and text fields (compared as
+ *                            normalizeSearchText(): サクラ, ｻｸﾗ and さくら are the same)
  *   f.<Field>.<op>=<value>   eq · contains · gte · lte (repeat for several)
  *
  * Only fields the caller can see may be sorted, searched or filtered.
@@ -325,16 +327,16 @@ export function parseListQuery(
         params: { max: RECORD_LIST_LIMITS.searchMaxLength },
       });
     } else {
-      const pattern = containsPattern(q);
+      const pattern = containsPattern(normalizeSearchText(q));
+      // The SQL twin of normalizeSearchText() (migration 0015).
+      const contains = (text: RawBuilder<string | null>) =>
+        sql`search_normalize(${text}) like ${pattern}`;
       const searched = visible.filter(
         (f) => !f.isNameField && SEARCHABLE_FIELD_TYPES.includes(f.type),
       );
       where.push(
         sql<boolean>`(${sql.join(
-          [
-            sql`r.name ilike ${pattern}`,
-            ...searched.map((f) => sql`${textExpr(f)} ilike ${pattern}`),
-          ],
+          [contains(sql<string>`r.name`), ...searched.map((f) => contains(textExpr(f)))],
           sql` or `,
         )})`,
       );

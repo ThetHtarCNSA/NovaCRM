@@ -1,8 +1,10 @@
 'use client';
 
 import { useLocale, useTranslations } from 'next-intl';
+import { useSearchParams } from 'next/navigation';
 import { Link, usePathname } from '@/i18n/navigation';
 import { routing } from '@/i18n/routing';
+import { SEARCH_PATH } from '@/lib/global-search';
 import { cn } from '@/lib/utils';
 
 type Props = {
@@ -17,6 +19,9 @@ export function LocaleSwitch({ variant, query }: Props) {
   const t = useTranslations('LocaleSwitch');
   const current = useLocale();
   const pathname = usePathname();
+  const params = useSearchParams();
+  // The search results page keeps its query.
+  const searched = pathname === SEARCH_PATH ? params.get('q') : null;
 
   return (
     <nav
@@ -31,7 +36,7 @@ export function LocaleSwitch({ variant, query }: Props) {
         return (
           <Link
             key={locale}
-            href={{ pathname, query }}
+            href={{ pathname, query: query ?? (searched ? { q: searched } : undefined) }}
             locale={locale}
             lang={locale}
             aria-current={active ? 'true' : undefined}

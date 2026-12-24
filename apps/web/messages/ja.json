@@ -638,5 +638,23 @@
     "error": "ユーザーを読み込めませんでした。",
     "noResults": "該当するユーザーがいません。",
     "more": "先頭の{count}件を表示しています。名前で絞り込んでください。"
+  },
+  "Search": {
+    "pageTitle": "検索結果",
+    "label": "すべてのデータを検索",
+    "placeholder": "取引先・商談などを検索…",
+    "recent": "最近使ったデータ",
+    "noRecent": "最近使ったデータはありません",
+    "loading": "読み込み中…",
+    "noResults": "該当するレコードはありません",
+    "error": "検索できませんでした。しばらくしてから再度お試しください。",
+    "match": "{field}: {value}",
+    "showAll": "「{query}」の検索結果をすべて表示",
+    "resultsFor": "「{query}」の検索結果",
+    "noResultsFor": "「{query}」に一致するレコードはありません",
+    "enterQuery": "上の検索ボックスにキーワードを入力してください。",
+    "tooBroad": "検索条件をもう少し詳しく入力してください",
+    "sectionTitle": "{label} ({count})",
+    "more": "さらに表示"
   }
 }

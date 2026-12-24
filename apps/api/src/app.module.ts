@@ -11,6 +11,7 @@ import { MetadataModule } from './modules/metadata/metadata.module';
 import { NavigationModule } from './modules/navigation/navigation.module';
 import { PermissionsModule } from './modules/permissions/permissions.module';
 import { RecordsModule } from './modules/records/records.module';
+import { SearchModule } from './modules/search/search.module';
 import { UsersModule } from './modules/users/users.module';
 import { StorageModule } from './storage/storage.module';
 
@@ -25,6 +26,7 @@ import { StorageModule } from './storage/storage.module';
     MetadataModule,
     RecordsModule,
     NavigationModule,
+    SearchModule,
   ],
   providers: [
     // Order matters: the guard authenticates first, then the interceptor

@@ -12,5 +12,6 @@ import { RecordsService } from './records.service';
   imports: [PermissionsModule],
   controllers: [RecordsController, RecordExtrasController],
   providers: [RecordsService, RecordHistoryService, NotesService, AttachmentsService],
+  exports: [RecordsService],
 })
 export class RecordsModule {}

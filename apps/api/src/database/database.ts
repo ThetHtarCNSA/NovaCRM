@@ -288,6 +288,15 @@ export interface UserNavigationItemsTable {
   custom_label: ColumnType<NavCustomLabel | null, string | null, string | null>;
 }
 
+/** Last time a user opened a record (最近使ったデータ, at most SEARCH_LIMITS.recentKept per user). */
+export interface RecentRecordsTable {
+  tenant_id: string;
+  user_id: string;
+  record_id: string;
+  viewed_at: Generated<Date>;
+}
+
+// record_search is not listed: the app role cannot read it (only search_records() can).
 export interface Database {
   tenants: TenantsTable;
   profiles: ProfilesTable;
@@ -308,6 +317,7 @@ export interface Database {
   tenant_settings: TenantSettingsTable;
   nav_default_items: NavDefaultItemsTable;
   user_navigation_items: UserNavigationItemsTable;
+  recent_records: RecentRecordsTable;
 }
 
 export function createDatabase(connectionString: string, maxConnections = 10): Kysely<Database> {
