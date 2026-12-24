@@ -183,7 +183,7 @@ test('取引先: related lists, 「+ 新規」, roll-ups without a reload, す�
   );
 
   // A4. Editing the budget in the related list changes 予算合計 at once.
-  await row(projects, 'Webサイト').getByRole('button', { name: '編集' }).click();
+  await row(projects, 'Webサイト').getByRole('button', { name: '編集', exact: true }).click();
   await expect(formField(page, 'Budget__c')).toHaveValue('500000');
   await formField(page, 'Budget__c').fill('800000');
   await page.getByRole('button', { name: '保存', exact: true }).click();

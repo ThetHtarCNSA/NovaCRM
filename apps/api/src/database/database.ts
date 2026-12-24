@@ -1,5 +1,10 @@
 import { type ColumnType, type Generated, Kysely, PostgresDialect } from 'kysely';
-import type { FieldTypeKey, LocalizedText, RollUpRecalcStatus } from '@novacrm/shared';
+import type {
+  FieldTypeKey,
+  LocalizedText,
+  NavCustomLabel,
+  RollUpRecalcStatus,
+} from '@novacrm/shared';
 import { Pool } from 'pg';
 
 /**
@@ -255,6 +260,31 @@ export interface AttachmentsTable {
   created_at: ColumnType<Date, Date | string | undefined, never>;
 }
 
+/** Tenant-wide settings (migration 0013). No row = every setting has its default. */
+export interface TenantSettingsTable {
+  tenant_id: string;
+  /** Users may personalize their navigation. */
+  allow_nav_personalization: Generated<boolean>;
+  updated_at: Timestamp;
+}
+
+/** Default navigation: only the objects shown. New tabs are appended by a trigger. */
+export interface NavDefaultItemsTable {
+  tenant_id: string;
+  object_id: string;
+  sort_order: number;
+}
+
+/** Navigation of one user. Users without rows use the default. */
+export interface UserNavigationItemsTable {
+  tenant_id: string;
+  user_id: string;
+  object_id: string;
+  sort_order: number;
+  hidden: Generated<boolean>;
+  custom_label: ColumnType<NavCustomLabel | null, string | null, string | null>;
+}
+
 export interface Database {
   tenants: TenantsTable;
   profiles: ProfilesTable;
@@ -272,6 +302,9 @@ export interface Database {
   record_history: RecordHistoryTable;
   notes: NotesTable;
   attachments: AttachmentsTable;
+  tenant_settings: TenantSettingsTable;
+  nav_default_items: NavDefaultItemsTable;
+  user_navigation_items: UserNavigationItemsTable;
 }
 
 export function createDatabase(connectionString: string, maxConnections = 10): Kysely<Database> {

@@ -33,6 +33,7 @@ A clickable UI prototype already exists and is the source of truth for screens a
 | Auth | Email + password first (argon2 hashing, httpOnly cookie sessions); SSO (SAML/OIDC) later |
 | i18n | `next-intl` with `ja` and `en` message files |
 | Validation | zod (shared schemas in `packages/shared`) |
+| Drag & drop | @dnd-kit (core, sortable, utilities) |
 | Tests | Vitest (unit), Playwright (e2e) |
 | Lint/format | ESLint + Prettier |
 
@@ -41,7 +42,7 @@ A clickable UI prototype already exists and is the source of truth for screens a
 ```
 apps/
   api/            NestJS app (port 4000)
-    src/modules/  auth, tenants, users, metadata (objects/fields/layouts), records,
+    src/modules/  auth, tenants, users, metadata (objects/fields/layouts), records, navigation,
                   permissions, reports, activities, history
   web/            Next.js app (port 3000)
     app/[locale]/ ja | en routes
@@ -190,11 +191,11 @@ Name E2E objects and fields `E2E_…` (what `dev:cleanup-e2e` looks for).
 
 Design canvas with the clickable prototype ("A · Clickable prototype (JA/EN)"): https://claude.ai/artifact/6QqdnAnSrCcWT13M7rEj8S
 Style: "Enterprise Classic" (Salesforce Lightning-like), primary color `#0B5CAB`, fonts Inter + Noto Sans JP.
-Screens: Login · Home dashboard · List (table + Kanban for Opportunity) · Record detail (highlights, stage path, related lists, field history, notes, activity) · Create/Edit modal · Reports (group-by summary) · Setup: Object Manager (Details / Fields & Relationships / Page Layout), New Custom Object, New Custom Field wizard, Field detail, Users, Roles & Permissions · Header: global search, JA/EN switch, "view as profile".
+Screens: Login · Home dashboard · List (table + Kanban for Opportunity) · Record detail (highlights, stage path, related lists, field history, notes, activity) · Create/Edit modal · Reports (group-by summary) · Setup: Object Manager (Details / Fields & Relationships / Page Layout), New Custom Object, New Custom Field wizard, Field detail, Users, Roles & Permissions, Navigation · Header: global search, JA/EN switch, "view as profile".
 Built: Setup is in the header's ⚙ menu (admins only, `components/setup-menu.tsx`), not a tab. The main
 tabs stay on one line: `fitNavTabs()` (`apps/web/lib/nav-overflow.ts`) decides which fit, the rest go
 into 「さらに表示」; the current page's tab is always in the bar; phones show ホーム + 「さらに表示」.
-Its `reservedWidth` keeps room at the right end for the 6-A ✏️ (edit tabs) button.
+Its `reservedWidth` keeps room at the right end for the ✏️ button (personal navigation, §12 6-A).
 
 ## 12. Build order (milestones)
 
@@ -435,5 +436,38 @@ Its `reservedWidth` keeps room at the right end for the 6-A ✏️ (edit tabs) b
      (b) **storage quota** per tenant;
      (c) **field history retention policy** (Salesforce: 18 months in the UI).
 6. Reports, global search, activities, Kanban.
+   - **6-A Personal navigation** (like Salesforce "Edit nav items"):
+     - User: ✏️ button at the right end of the navigation bar opens 「ナビゲーション項目を編集」:
+       reorder by drag & drop AND ↑↓ buttons (keyboard / phone), remove (✕), 「項目を追加」
+       (objects the user can read that have a tab), RENAME an item for this user only
+       (custom label, ja/en; empty = back to the object label), 「デフォルトに戻す」, キャンセル, 保存.
+       Changes affect only this user.
+     - Admin: 設定 > ナビゲーション — the tenant DEFAULT navigation (items + order), used by every
+       user who has not personalized, and by 「デフォルトに戻す」. A switch
+       「ユーザーによるナビゲーション項目の編集を許可」 (default ON). When OFF: no ✏️ button,
+       everyone sees the default, saved personal settings are kept but ignored (back when
+       switched ON).
+     - Data: `nav_default_items` (tenant_id, object_id, sort_order) + a tenant setting for the
+       switch, and `user_navigation_items` with a nullable `custom_label` column. RLS on all.
+     - Rules: ホーム always first; removing a tab only hides it (URL and permissions unchanged);
+       a temporary tab is shown while viewing a hidden object; objects without permission are
+       hidden and restored when the permission returns; deleting an object cascades. A new custom
+       object with "create tab" is appended to the default navigation AND to the end of
+       personalized navigations.
+     - Works with the one-line bar and the 「さらに表示」 overflow.
+     - Tests (unit, DB, e2e): order / remove / add / reset, rename, admin default, switch OFF/ON,
+       default used by non-personalized users, user and tenant isolation, permissions.
+   - Note (from 6-A): API in `apps/api/src/modules/navigation/` (ordering rules without the database in
+     `navigation-order.ts`). `GET /navigation/tabs` returns `Navigation` (`packages/shared/src/navigation.ts`):
+     `tabs` = shown tabs in order, then the hidden ones (`hidden: true`), `editable` = the switch,
+     `defaultTabs`. `PUT` saves, `DELETE` resets (403 `NAV_PERSONALIZATION_DISABLED` when OFF);
+     `GET / PUT /navigation/default` is for admins. Objects a PUT does not mention keep their state.
+   - Note (from 6-A): migration `0013`. `custom_label` is jsonb `{ ja, en }` (either may be null). The switch
+     is `tenant_settings.allow_nav_personalization` (no row = ON; put other tenant settings there).
+     Triggers on `object_definitions` append an object to `nav_default_items` when it gets a tab. Personal
+     navigations get no row for it: an object without a row follows the default, after the user's own items.
+   - Note (from 6-A): web: `components/navigation/` (`NavItemsEditor` with @dnd-kit, shared by the ✏️ dialog and
+     `/setup/navigation`), logic in `lib/navigation-edit.ts`. e2e tests that personalize must create their
+     own user (never the seeded ones).
 7. Japanese/English polish, e2e tests, demo deploy (Render + Neon + Vercel).
 8. Production on AWS Tokyo (ap-northeast-1) — later, after approval.

@@ -43,7 +43,31 @@
     "home": "Home",
     "more": "More",
     "devBadge": "In dev",
-    "devBadgeLabel": "Object in development (shown to admins only)"
+    "devBadgeLabel": "Object in development (shown to admins only)",
+    "edit": "Edit navigation items"
+  },
+  "NavEditor": {
+    "title": "Edit navigation items",
+    "description": "Your changes apply only to you.",
+    "homeFixed": "Always first",
+    "add": "Add items",
+    "addButton": "Add",
+    "addItem": "Add {item}",
+    "nothingToAdd": "There are no more items to add",
+    "rename": "Rename {item}",
+    "renameHint": "Leave blank to use the object's label.",
+    "customLabelJa": "Name (Japanese)",
+    "customLabelEn": "Name (English)",
+    "moveUp": "Move {item} up",
+    "moveDown": "Move {item} down",
+    "remove": "Remove {item}",
+    "reset": "Reset to default",
+    "drag": "Drag to reorder {item}",
+    "dragInstructions": "Press Space to pick up the item, move it with the up and down arrow keys, and press Space again to drop it. Press Esc to cancel.",
+    "dragStart": "Picked up {item}.",
+    "dragOver": "{item} is at position {position}.",
+    "dragEnd": "{item} was moved to position {position}.",
+    "dragCancel": "Moving {item} was canceled."
   },
   "Common": {
     "cancel": "Cancel",
@@ -58,7 +82,8 @@
     "menuLabel": "Setup menu",
     "objects": "Object Manager",
     "users": "Users",
-    "permissions": "Roles & permissions"
+    "permissions": "Roles & permissions",
+    "navigation": "Navigation"
   },
   "Users": {
     "pageTitle": "Users",
@@ -109,6 +134,16 @@
     "discardConfirm": "Your unsaved changes will be lost. Continue?",
     "saved": "Permissions saved",
     "loading": "Loading…"
+  },
+  "SetupNavigation": {
+    "pageTitle": "Navigation",
+    "description": "Set the default tabs and their order for all users. Users who edited their own navigation keep their settings.",
+    "allow": "Allow users to edit navigation items",
+    "allowHint": "When off, everyone sees the default navigation. Users’ own settings are kept and come back when you turn this on again.",
+    "defaultItems": "Default items",
+    "unsaved": "You have unsaved changes",
+    "discardConfirm": "Your unsaved changes will be discarded. Continue?",
+    "saved": "Navigation saved"
   },
   "ObjectManager": {
     "pageTitle": "Object Manager",

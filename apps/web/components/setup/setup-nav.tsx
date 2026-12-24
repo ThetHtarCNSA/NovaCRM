@@ -2,10 +2,15 @@
 
 import { useTranslations } from 'next-intl';
 import { Link, usePathname } from '@/i18n/navigation';
-import { SETUP_OBJECTS_PATH, SETUP_PERMISSIONS_PATH, SETUP_USERS_PATH } from '@/lib/auth-paths';
+import {
+  SETUP_NAVIGATION_PATH,
+  SETUP_OBJECTS_PATH,
+  SETUP_PERMISSIONS_PATH,
+  SETUP_USERS_PATH,
+} from '@/lib/auth-paths';
 import { cn } from '@/lib/utils';
 
-/** Left menu of Setup (prototype order: Object Manager, Users, Roles & Permissions). */
+/** Left menu of Setup (prototype order: Object Manager, Users, Roles & Permissions), then Navigation. */
 export function SetupNav() {
   const t = useTranslations('Setup');
   const pathname = usePathname();
@@ -13,6 +18,7 @@ export function SetupNav() {
     { href: SETUP_OBJECTS_PATH, label: t('objects') },
     { href: SETUP_USERS_PATH, label: t('users') },
     { href: SETUP_PERMISSIONS_PATH, label: t('permissions') },
+    { href: SETUP_NAVIGATION_PATH, label: t('navigation') },
   ];
 
   return (

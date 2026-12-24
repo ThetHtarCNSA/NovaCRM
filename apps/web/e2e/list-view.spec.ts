@@ -228,7 +228,7 @@ test.describe('List view buttons follow object permissions', () => {
     await expect(page).toHaveURL(/\/ja\/o\/Account$/, NAVIGATION);
     await expect(page.getByRole('button', { name: '新規' })).toBeVisible();
     const firstRow = page.getByTestId('record-row').first();
-    await expect(firstRow.getByRole('button', { name: '編集' })).toBeVisible();
+    await expect(firstRow.getByRole('button', { name: '編集', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: '削除' })).toHaveCount(0);
   });
 
@@ -238,7 +238,7 @@ test.describe('List view buttons follow object permissions', () => {
     await expect(page).toHaveURL(/\/ja\/o\/Account$/, NAVIGATION);
     await expect(page.getByTestId('record-row').first()).toBeVisible();
     await expect(page.getByRole('button', { name: '新規' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: '編集' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '編集', exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: '削除' })).toHaveCount(0);
   });
 });

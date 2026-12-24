@@ -4,6 +4,7 @@ export * from './field-types';
 export * from './fields';
 export * from './formula';
 export * from './history';
+export * from './navigation';
 export * from './notes';
 export * from './objects';
 export * from './permissions';

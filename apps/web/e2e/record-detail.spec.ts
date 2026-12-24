@@ -195,7 +195,7 @@ test.describe('Record page (admin)', () => {
     await standard.context().close();
 
     // 編集: the form saves and the page shows the new value.
-    await page.getByRole('button', { name: '編集' }).click();
+    await page.getByRole('button', { name: '編集', exact: true }).click();
     const form = page.getByTestId('record-form');
     await form.getByTestId('form-field-Txt__c').getByRole('textbox').fill('変更後の値');
     await form.getByRole('button', { name: '保存', exact: true }).click();
@@ -322,7 +322,7 @@ test.describe('Record page (other profiles)', () => {
     const standard = await pageAs(browser, STANDARD);
     await standard.goto(`/ja/o/Opportunity/${opp.id}`);
     await expect(standard.getByTestId('record-name')).toHaveText(name, NAVIGATION);
-    await expect(standard.getByRole('button', { name: '編集' })).toBeVisible();
+    await expect(standard.getByRole('button', { name: '編集', exact: true })).toBeVisible();
     await expect(standard.getByRole('button', { name: '削除' })).toHaveCount(0);
     await expect(standard.getByRole('button', { name: 'フェーズを完了' })).toBeVisible();
     await standard.context().close();
@@ -330,7 +330,7 @@ test.describe('Record page (other profiles)', () => {
     const readOnly = await pageAs(browser, READ_ONLY);
     await readOnly.goto(`/ja/o/Opportunity/${opp.id}`);
     await expect(readOnly.getByTestId('record-name')).toHaveText(name, NAVIGATION);
-    await expect(readOnly.getByRole('button', { name: '編集' })).toHaveCount(0);
+    await expect(readOnly.getByRole('button', { name: '編集', exact: true })).toHaveCount(0);
     await expect(readOnly.getByRole('button', { name: '削除' })).toHaveCount(0);
     const steps = readOnly.getByTestId('stage-path').locator('li');
     await expect(steps.nth(2)).toHaveAttribute('data-status', 'current');
