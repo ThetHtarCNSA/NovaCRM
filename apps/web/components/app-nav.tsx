@@ -1,31 +1,30 @@
 'use client';
 
-import type { NavigationTab } from '@novacrm/shared';
+import type { Navigation } from '@novacrm/shared';
 import { useLocale, useTranslations } from 'next-intl';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { EditNavigationDialog } from '@/components/navigation/edit-navigation-dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { ChevronDownIcon } from '@/components/ui/icons';
+import { ChevronDownIcon, PencilIcon } from '@/components/ui/icons';
 import { Link, usePathname } from '@/i18n/navigation';
 import { HOME_PATH } from '@/lib/auth-paths';
-import { localizedPlural } from '@/lib/labels';
 import { COMPACT_NAV_MAX_WIDTH, fitNavTabs } from '@/lib/nav-overflow';
+import { navTabLabel } from '@/lib/navigation-edit';
 import { objectListPath } from '@/lib/record-list';
 import { cn } from '@/lib/utils';
 
 type Props = {
-  /** Object tabs from GET /navigation/tabs (already filtered for the user). */
-  tabs: NavigationTab[];
-  /**
-   * Width (px) kept free at the right end for action buttons after the tabs
-   * (e.g. the ✏️ "edit tabs" button of milestone 6-A).
-   */
-  reservedWidth?: number;
+  /** From GET /navigation/tabs (already filtered and sorted for the user). */
+  navigation: Navigation;
 };
+
+/** Width (px) of the ✏️ button at the right end of the bar (`w-11`). */
+const EDIT_BUTTON_WIDTH = 44;
 
 interface Tab {
   /** `home` or the object API name (test ids: nav-tab-<key>, nav-more-item-<key>). */
@@ -69,12 +68,14 @@ function DevBadge({ title, text }: { title: string; text: string }) {
  * Tab bar under the header (Salesforce): Home and the object tabs on ONE line.
  * The tabs that do not fit go into a 「さらに表示 ▼」 menu at the end; the
  * current page's tab is always in the bar. Phones: Home + 「さらに表示」 only.
+ * A tab the user has removed comes back at the end while its object is open.
+ * ✏️ at the right end edits the items (unless the tenant setting is off).
  *
  * Widths are measured on hidden copies of the tabs (bold, as the active
  * tab), again when the bar is resized (ResizeObserver), when the labels
  * change (JA/EN switch, tabs added in Setup) and when the web fonts load.
  */
-export function AppNav({ tabs: objectTabs, reservedWidth = 0 }: Props) {
+export function AppNav({ navigation }: Props) {
   const t = useTranslations('Nav');
   const locale = useLocale();
   const pathname = usePathname();
@@ -82,25 +83,31 @@ export function AppNav({ tabs: objectTabs, reservedWidth = 0 }: Props) {
   const rowRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
   const [metrics, setMetrics] = useState<Metrics | null>(null);
-
-  const tabs: Tab[] = useMemo(
-    () => [
-      { key: 'home', href: HOME_PATH, label: t('home') },
-      ...objectTabs.map((o) => ({
-        key: o.apiName,
-        href: objectListPath(o.apiName),
-        label: localizedPlural(o, locale),
-        inDevelopment: o.inDevelopment,
-      })),
-    ],
-    [objectTabs, locale, t],
-  );
+  const [editing, setEditing] = useState(false);
 
   const current = decodeURIComponent(pathname).toLowerCase();
-  const isActive = (tab: Tab) => {
-    const href = decodeURIComponent(tab.href).toLowerCase();
-    return current === href || current.startsWith(`${href}/`);
-  };
+  const isActive = useCallback(
+    (tab: Pick<Tab, 'href'>) => {
+      const href = decodeURIComponent(tab.href).toLowerCase();
+      return current === href || current.startsWith(`${href}/`);
+    },
+    [current],
+  );
+  const tabs: Tab[] = useMemo(() => {
+    const objectTabs = navigation.tabs.map((o) => ({
+      key: o.apiName,
+      href: objectListPath(o.apiName),
+      label: navTabLabel(o, locale),
+      inDevelopment: o.inDevelopment,
+      hidden: o.hidden,
+    }));
+    return [
+      { key: 'home', href: HOME_PATH, label: t('home') },
+      ...objectTabs.filter((tab) => !tab.hidden),
+      // Temporary tab: a removed item whose list or record is open.
+      ...objectTabs.filter((tab) => tab.hidden && isActive(tab)),
+    ];
+  }, [navigation, locale, t, isActive]);
   const activeIndex = tabs.findIndex(isActive);
 
   const measure = useCallback(() => {
@@ -148,6 +155,7 @@ export function AppNav({ tabs: objectTabs, reservedWidth = 0 }: Props) {
     };
   }, [measure]);
 
+  const reservedWidth = navigation.editable ? EDIT_BUTTON_WIDTH : 0;
   const fit = useMemo(
     () =>
       metrics && metrics.widths.length === tabs.length
@@ -227,6 +235,22 @@ export function AppNav({ tabs: objectTabs, reservedWidth = 0 }: Props) {
           </DropdownMenu>
         )}
       </div>
+
+      {navigation.editable && (
+        <button
+          type="button"
+          data-testid="nav-edit"
+          aria-label={t('edit')}
+          title={t('edit')}
+          onClick={() => setEditing(true)}
+          className="absolute top-0 right-3 flex h-11 w-11 items-center justify-center bg-white text-[#3E3E3C] outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
+        >
+          <PencilIcon className="size-4" />
+        </button>
+      )}
+      {editing && (
+        <EditNavigationDialog navigation={navigation} onClose={() => setEditing(false)} />
+      )}
 
       {/* Hidden copies, measured for fitNavTabs() (bold: as wide as the active tab). */}
       <div

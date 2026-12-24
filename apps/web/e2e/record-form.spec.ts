@@ -318,7 +318,7 @@ test.describe('Record form (admin)', () => {
     // 保存 opens the new record.
     await expect(page).toHaveURL(new RegExp(`/ja/o/${object}/[0-9a-f-]{36}$`), NAVIGATION);
     await expect(page.getByTestId('record-name')).toHaveText(name2);
-    await expect(page.getByRole('button', { name: '編集' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '編集', exact: true })).toBeVisible();
 
     // A new record no longer offers the inactive value.
     await page.goto(`/ja/o/${object}`);
@@ -331,7 +331,7 @@ test.describe('Record form (admin)', () => {
     await page
       .getByTestId('record-row')
       .filter({ hasText: name1 })
-      .getByRole('button', { name: '編集' })
+      .getByRole('button', { name: '編集', exact: true })
       .click();
     await expect(dialog.getByRole('heading')).toHaveText(`${label}の編集`);
     await expect(textbox('Txt__c')).toHaveValue('テキスト値');
@@ -484,7 +484,7 @@ test.describe('Record form (standard user)', () => {
     const standard = await context.newPage();
     await logIn(standard, STANDARD);
     await standard.goto(`/ja/o/${object}/${record.id}`);
-    await standard.getByRole('button', { name: '編集' }).click();
+    await standard.getByRole('button', { name: '編集', exact: true }).click();
     const dialog = standard.getByTestId('record-form');
     const locked = dialog.getByTestId('form-field-Locked__c').getByRole('textbox');
     await expect(locked).toHaveValue('変更不可');

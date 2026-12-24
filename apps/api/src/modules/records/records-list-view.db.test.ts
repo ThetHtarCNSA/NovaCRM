@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import type {
   FieldDetail,
-  NavigationTab,
+  Navigation,
   ObjectDetail,
   RecordDetail,
   RecordListResponse,
@@ -88,9 +88,9 @@ const list = (o: string, query = '', token = adminA) =>
 const describeObject = (o: string, token = adminA) =>
   call<RecordObjectDescribe>(api, `${recPath(o)}/describe`, { token });
 const tabs = async (token: string) => {
-  const res = await call<NavigationTab[]>(api, '/navigation/tabs', { token });
+  const res = await call<Navigation>(api, '/navigation/tabs', { token });
   expect(res.status).toBe(200);
-  return res.body;
+  return res.body.tabs;
 };
 
 beforeAll(async () => {

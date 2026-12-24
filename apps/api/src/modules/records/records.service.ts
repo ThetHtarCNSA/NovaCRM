@@ -4,7 +4,6 @@ import {
   FIELD_TYPES,
   formatFieldValue,
   maskEncryptedValue,
-  type NavigationTab,
   type ObjectAction,
   pickListColumns,
   type RecordDescribeField,
@@ -322,49 +321,6 @@ export class RecordsService {
       fields,
       listColumns: pickListColumns(fields),
     };
-  }
-
-  /**
-   * Tabs of the main navigation: objects with a tab the caller may read
-   * (detail objects: and their masters);
-   * In Development objects for admin profiles only (CLAUDE.md §7).
-   * Standard objects first (in creation order), then custom objects.
-   */
-  async tabs(): Promise<NavigationTab[]> {
-    const trx = this.tenantDb.trx();
-    const auth = this.tenantDb.auth();
-    let query = trx
-      .selectFrom('object_definitions')
-      .selectAll()
-      .where('has_tab', '=', true)
-      .orderBy('is_custom')
-      .orderBy('created_at')
-      .orderBy('api_name');
-    if (!auth.isAdmin) query = query.where('deployment_status', '=', 'deployed');
-    const rows = await query.execute();
-    const readable = await this.permissions.readableObjectIds(
-      rows.map((r) => r.id),
-      { trx, auth },
-    );
-    // Detail objects also need read on their masters.
-    const visible: typeof rows = [];
-    for (const r of rows) {
-      if (
-        readable.has(r.id) &&
-        (await this.permissions.masterAccess('read', r.id, { trx, auth }))
-      ) {
-        visible.push(r);
-      }
-    }
-    return visible.map((r) => ({
-      apiName: r.api_name,
-      labelJa: r.label_ja,
-      labelEn: r.label_en,
-      pluralJa: r.plural_ja,
-      pluralEn: r.plural_en,
-      color: r.color,
-      inDevelopment: r.deployment_status === 'in_development',
-    }));
   }
 
   async create(

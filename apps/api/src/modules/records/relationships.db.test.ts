@@ -9,6 +9,7 @@
 import { randomUUID } from 'node:crypto';
 import type {
   FieldDetail,
+  Navigation,
   ObjectDetail,
   RecordDeletePreview,
   RecordDeleteResult,
@@ -583,8 +584,8 @@ describe('master-detail: sharing follows the master', () => {
       // Up the chain: subtasks need their task, which needs its project.
       expect((await call(api, recPath(Sub.apiName), { token: standardA })).status).toBe(403);
       // The tab of a detail object is hidden too.
-      const tabs = await call<{ apiName: string }[]>(api, '/navigation/tabs', { token: standardA });
-      expect(tabs.body.map((t) => t.apiName)).not.toContain(Task.apiName);
+      const tabs = await call<Navigation>(api, '/navigation/tabs', { token: standardA });
+      expect(tabs.body.tabs.map((t) => t.apiName)).not.toContain(Task.apiName);
     } finally {
       await setPermission(Proj.id, 'standard_user', {
         can_read: true,

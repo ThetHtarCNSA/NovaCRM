@@ -795,18 +795,6 @@ export interface RecordObjectDescribe {
   listColumns: string[];
 }
 
-/** A tab of the main navigation (GET /navigation/tabs). */
-export interface NavigationTab {
-  apiName: string;
-  labelJa: string;
-  labelEn: string;
-  pluralJa: string;
-  pluralEn: string;
-  color: string | null;
-  /** Shown to admins only, with an "In Development" badge. */
-  inDevelopment: boolean;
-}
-
 /** Number of list view columns. */
 export const LIST_VIEW_MAX_COLUMNS = 6;
 

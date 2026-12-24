@@ -43,7 +43,31 @@
     "home": "ホーム",
     "more": "さらに表示",
     "devBadge": "開発中",
-    "devBadgeLabel": "開発中のオブジェクト（管理者のみ表示）"
+    "devBadgeLabel": "開発中のオブジェクト（管理者のみ表示）",
+    "edit": "ナビゲーション項目を編集"
+  },
+  "NavEditor": {
+    "title": "ナビゲーション項目を編集",
+    "description": "変更は自分の画面にのみ反映されます。",
+    "homeFixed": "常に先頭に表示",
+    "add": "項目を追加",
+    "addButton": "追加",
+    "addItem": "{item} を追加",
+    "nothingToAdd": "追加できる項目はありません",
+    "rename": "{item} の名前を変更",
+    "renameHint": "空欄にすると、オブジェクトの表示ラベルに戻ります。",
+    "customLabelJa": "表示名（日本語）",
+    "customLabelEn": "表示名（英語）",
+    "moveUp": "{item} を上へ移動",
+    "moveDown": "{item} を下へ移動",
+    "remove": "{item} を削除",
+    "reset": "デフォルトに戻す",
+    "drag": "{item} をドラッグして並べ替え",
+    "dragInstructions": "スペースキーで項目を持ち上げ、上下の矢印キーで移動し、もう一度スペースキーで確定します。Esc キーでキャンセルします。",
+    "dragStart": "{item} を持ち上げました。",
+    "dragOver": "{item} は {position} 番目の位置にあります。",
+    "dragEnd": "{item} を {position} 番目に移動しました。",
+    "dragCancel": "{item} の移動をキャンセルしました。"
   },
   "Common": {
     "cancel": "キャンセル",
@@ -58,7 +82,8 @@
     "menuLabel": "設定メニュー",
     "objects": "オブジェクトマネージャー",
     "users": "ユーザー",
-    "permissions": "ロールと権限"
+    "permissions": "ロールと権限",
+    "navigation": "ナビゲーション"
   },
   "Users": {
     "pageTitle": "ユーザー",
@@ -109,6 +134,16 @@
     "discardConfirm": "保存されていない変更は破棄されます。よろしいですか？",
     "saved": "権限を保存しました",
     "loading": "読み込み中…"
+  },
+  "SetupNavigation": {
+    "pageTitle": "ナビゲーション",
+    "description": "すべてのユーザーに表示されるデフォルトのタブと順序を設定します。自分で編集したユーザーには、そのユーザーの設定が優先されます。",
+    "allow": "ユーザーによるナビゲーション項目の編集を許可",
+    "allowHint": "オフにすると、全員にデフォルトのナビゲーションが表示されます。ユーザーの設定は保存されたままで、オンに戻すと元どおりに表示されます。",
+    "defaultItems": "デフォルトの項目",
+    "unsaved": "保存されていない変更があります",
+    "discardConfirm": "保存されていない変更は破棄されます。よろしいですか？",
+    "saved": "ナビゲーションを保存しました"
   },
   "ObjectManager": {
     "pageTitle": "オブジェクトマネージャー",

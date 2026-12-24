@@ -1,4 +1,4 @@
-import type { NavigationTab } from '@novacrm/shared';
+import type { Navigation } from '@novacrm/shared';
 import { setRequestLocale } from 'next-intl/server';
 import type { ReactNode } from 'react';
 import { AppHeader } from '@/components/app-header';
@@ -23,17 +23,17 @@ export default async function AppLayout({ children, params }: Props) {
   setRequestLocale(locale);
 
   // Both in parallel: without a valid session the tabs call (401) also redirects to login.
-  // Tabs are the objects the user may open (refreshed by router.refresh() after Setup changes).
-  const [me, tabs] = await Promise.all([
+  // The navigation holds the objects the user may open, in their order (refreshed by router.refresh() after Setup changes).
+  const [me, navigation] = await Promise.all([
     getCurrentUser(),
-    apiGet<NavigationTab[]>('/navigation/tabs', locale),
+    apiGet<Navigation>('/navigation/tabs', locale),
   ]);
   if (!me) return redirect({ href: LOGIN_PATH, locale });
 
   return (
     <div className="flex min-h-screen flex-col">
       <AppHeader user={me.user} isAdmin={me.profile.isAdmin} />
-      <AppNav tabs={tabs} />
+      <AppNav navigation={navigation} />
       <main className="flex-1">{children}</main>
     </div>
   );

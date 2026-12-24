@@ -8,6 +8,7 @@ import { HealthModule } from './health/health.module';
 import { AuthGuard } from './modules/auth/auth.guard';
 import { AuthModule } from './modules/auth/auth.module';
 import { MetadataModule } from './modules/metadata/metadata.module';
+import { NavigationModule } from './modules/navigation/navigation.module';
 import { PermissionsModule } from './modules/permissions/permissions.module';
 import { RecordsModule } from './modules/records/records.module';
 import { UsersModule } from './modules/users/users.module';
@@ -23,6 +24,7 @@ import { StorageModule } from './storage/storage.module';
     UsersModule,
     MetadataModule,
     RecordsModule,
+    NavigationModule,
   ],
   providers: [
     // Order matters: the guard authenticates first, then the interceptor
