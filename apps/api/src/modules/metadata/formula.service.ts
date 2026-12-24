@@ -5,10 +5,17 @@ import {
   type FormulaPickerObject,
   formulaTypeOfField,
   relationshipNameOf,
+  USER_FORMULA_FIELDS,
+  USER_OBJECT,
 } from '@novacrm/shared';
 import { TenantDbService } from '../../database/tenant-db.service';
 import { PermissionService } from '../permissions/permission.service';
-import { checkObjectFormula, toFormulaFieldMeta } from './formula-metadata';
+import {
+  checkObjectFormula,
+  relatedObjectIdOf,
+  toFormulaFieldMeta,
+  USER_OBJECT_ID,
+} from './formula-metadata';
 import { findObject } from './metadata-rows';
 
 /** "Check Syntax" for formula fields (the same check field create / PATCH run) and the Insert Field picker. */
@@ -35,6 +42,18 @@ export class FormulaService {
    */
   async fields(objectApiName: string): Promise<FormulaPickerObject> {
     this.permissions.assertCanCustomize();
+    // Owner., CreatedBy., LastModifiedBy.: the virtual User object.
+    if (objectApiName.toLowerCase() === USER_OBJECT.apiName.toLowerCase()) {
+      return {
+        ...USER_OBJECT,
+        fields: USER_FORMULA_FIELDS.map((f) => ({
+          ...f,
+          usable: true,
+          relationshipName: null,
+          relatedObject: null,
+        })),
+      };
+    }
     const trx = this.tenantDb.trx();
     const object = await findObject(trx, objectApiName);
     const rows = await trx
@@ -48,7 +67,8 @@ export class FormulaService {
       ...new Set(
         rows
           .filter((r) => r.type === 'lookup' || r.type === 'master_detail')
-          .map((r) => String(r.config.related_object_id)),
+          .map((r) => relatedObjectIdOf(r.config))
+          .filter((id) => id !== USER_OBJECT_ID),
       ),
     ];
     const related = relatedIds.length
@@ -64,7 +84,14 @@ export class FormulaService {
       labelEn: object.label_en,
       fields: rows.map((r) => {
         const meta = toFormulaFieldMeta(r);
-        const target = related.find((o) => o.id === r.config.related_object_id);
+        const target =
+          relatedObjectIdOf(r.config) === USER_OBJECT_ID
+            ? {
+                api_name: USER_OBJECT.apiName,
+                label_ja: USER_OBJECT.labelJa,
+                label_en: USER_OBJECT.labelEn,
+              }
+            : related.find((o) => o.id === r.config.related_object_id);
         return {
           apiName: r.api_name,
           labelJa: r.label_ja,

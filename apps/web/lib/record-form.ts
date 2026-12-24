@@ -6,6 +6,7 @@ import {
   type RecordValueIssue,
   validateFieldValue,
   defaultFieldValue,
+  isAuditColumn,
 } from '@novacrm/shared';
 
 /*
@@ -55,10 +56,13 @@ const WIDE_TYPES: readonly FieldTypeKey[] = [
 export const isWideField = (field: Pick<RecordDescribeField, 'type'>) =>
   WIDE_TYPES.includes(field.type);
 
-/** Fields of the form: those on the page layout, in layout order, without computed types. */
+/** Fields of the form: those on the page layout, in layout order, without computed types and audit fields. */
 export function formFields(describe: Pick<RecordObjectDescribe, 'fields'>): RecordDescribeField[] {
   return describe.fields
-    .filter((f) => f.layoutOrder !== null && !HIDDEN_TYPES.includes(f.type))
+    .filter(
+      (f) =>
+        f.layoutOrder !== null && !HIDDEN_TYPES.includes(f.type) && !isAuditColumn(f.systemColumn),
+    )
     .sort((a, b) => a.layoutOrder! - b.layoutOrder!);
 }
 
@@ -74,11 +78,13 @@ export function isAutoNumbered(
 
 /** Whether the user can type in the field (FLS, computed types, auto numbers). */
 export function isEditable(
-  field: Pick<RecordDescribeField, 'type' | 'isNameField' | 'readOnly' | 'config'>,
+  field: Pick<RecordDescribeField, 'type' | 'isNameField' | 'readOnly' | 'config' | 'systemColumn'>,
   describe: Pick<RecordObjectDescribe, 'recordNameType'>,
   initialStored?: unknown,
 ): boolean {
   if (field.readOnly || isAutoNumbered(field, describe)) return false;
+  // The owner is shown only: 「所有者の変更」 on the record page changes it.
+  if (field.systemColumn) return false;
   // A detail record keeps its master unless reparenting is allowed (the API refuses it too).
   return !isMasterLocked(field, initialStored);
 }
@@ -247,14 +253,20 @@ export interface FormStart {
 /**
  * Starting values of a new record: the field's default value, the checkbox
  * default and the picklist default ("first value as default"), as the API
- * would fill them (shared defaultFieldValue()).
+ * would fill them (shared defaultFieldValue()). `owner` is only shown: the
+ * API sets it (the current user, or the master's owner on a detail record).
  */
 export function newRecordStart(
   fields: readonly RecordDescribeField[],
   parent: FormParent | null = null,
+  owner: LookupFormValue | null = null,
 ): FormStart {
   const values: FormValues = {};
   for (const field of fields) {
+    if (field.systemColumn === 'owner_id') {
+      values[field.apiName] = owner;
+      continue;
+    }
     values[field.apiName] =
       field.type === 'auto_number'
         ? ''

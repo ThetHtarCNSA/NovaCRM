@@ -1,5 +1,6 @@
 import { FIELD_TYPES, type FieldTypeKey, type LocalizedText } from './field-types';
 import type { RecordFieldValue, RecordUserRef } from './records';
+import { isAuditColumn, type SystemColumn } from './system-fields';
 
 /**
  * Field history (Milestone 5-D): who changed which field of a record, when,
@@ -14,9 +15,15 @@ export const HISTORY_LIMITS = {
   maxPageSize: 100,
 } as const;
 
-/** Values people enter can be tracked; computed ones (formula, roll-up, auto number) cannot. */
-export function canTrackHistory(type: FieldTypeKey): boolean {
-  return !FIELD_TYPES[type].readOnly;
+/**
+ * Values people enter can be tracked (the owner too); computed ones (formula,
+ * roll-up, auto number) and the audit system fields cannot.
+ */
+export function canTrackHistory(
+  type: FieldTypeKey,
+  systemColumn: SystemColumn | null = null,
+): boolean {
+  return !FIELD_TYPES[type].readOnly && !isAuditColumn(systemColumn);
 }
 
 /**

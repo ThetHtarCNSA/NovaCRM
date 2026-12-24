@@ -311,7 +311,8 @@ export function DetailsStep({
           </>
         )}
 
-        {(type === 'lookup' || type === 'master_detail') && (
+        {/* OwnerId, CreatedById, …: they point at users and have no related list. */}
+        {(type === 'lookup' || type === 'master_detail') && !editing?.systemColumn && (
           <>
             {select(
               'relatedObjectId',
@@ -507,7 +508,7 @@ export function DetailsStep({
           checkbox('caseSensitive', t('caseSensitive'), { disabled: locked || !form.unique })}
         {has('external_id') && checkbox('externalId', t('externalId'))}
         {has('generate_for_existing') && checkbox('generateForExisting', t('generateForExisting'))}
-        {offersTrackHistory(type) &&
+        {offersTrackHistory(type, editing?.systemColumn) &&
           checkbox('trackHistory', t('trackHistory'), { disabled: false })}
       </div>
 

@@ -23,6 +23,7 @@ import {
   STANDARD_FIELD_EDITABLE_KEYS,
   updateFieldSchema,
   type UpdateFieldRequest,
+  type SystemColumn,
 } from '@novacrm/shared';
 import { SETUP_OBJECTS_PATH } from './auth-paths';
 import { apiNameBase, suggestApiName } from './object-form';
@@ -438,9 +439,12 @@ export function hasOption(type: FieldTypeKey, option: FieldOption): boolean {
   return (FIELD_TYPES[type].options as readonly string[]).includes(option);
 }
 
-/** Track history is offered for values people enter (not computed ones). */
-export function offersTrackHistory(type: FieldTypeKey): boolean {
-  return canTrackHistory(type);
+/** Track history is offered for values people enter (not computed ones, nor CreatedById, …). */
+export function offersTrackHistory(
+  type: FieldTypeKey,
+  systemColumn: SystemColumn | null = null,
+): boolean {
+  return canTrackHistory(type, systemColumn);
 }
 
 /** Formula decimal places only for numeric return types. */
@@ -704,11 +708,14 @@ export function setPermission(
   f: FieldFormValues,
   profileId: string,
   change: { visible?: boolean; readOnly?: boolean },
+  systemColumn: SystemColumn | null = null,
 ): FieldFormValues {
   return {
     ...f,
     fieldPermissions: f.fieldPermissions.map((p) =>
-      p.profileId === profileId ? { ...p, ...changeFieldPermission(p, change, f.type) } : p,
+      p.profileId === profileId
+        ? { ...p, ...changeFieldPermission(p, change, f.type, systemColumn) }
+        : p,
     ),
   };
 }

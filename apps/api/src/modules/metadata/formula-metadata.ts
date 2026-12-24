@@ -11,6 +11,8 @@ import {
   parseFormula,
   referencePath,
   relationshipNameOf,
+  USER_FORMULA_FIELDS,
+  USER_OBJECT,
 } from '@novacrm/shared';
 import { sql, type Transaction } from 'kysely';
 import type { FieldError } from '../../common/app-error';
@@ -18,6 +20,16 @@ import type { Database } from '../../database/database';
 import type { FieldRow, ObjectRow } from './metadata-rows';
 
 type Trx = Transaction<Database>;
+
+/** Stands for the id of the virtual User object (system lookups: OwnerId, CreatedById, …). */
+export const USER_OBJECT_ID = 'user-object';
+
+/** id of the object a lookup / master-detail field points at (USER_OBJECT_ID for system lookups). */
+export function relatedObjectIdOf(config: Record<string, unknown>): string {
+  return config.related_object === USER_OBJECT.apiName
+    ? USER_OBJECT_ID
+    : String(config.related_object_id);
+}
 
 /** What the formula engine needs to know about a field row. */
 export function toFormulaFieldMeta(
@@ -36,7 +48,7 @@ export function toFormulaFieldMeta(
     meta.blankHandling = f.config.blank_handling === 'blank' ? 'blank' : 'zero';
   }
   if (f.type === 'lookup' || f.type === 'master_detail') {
-    const related = objectApiNameById?.get(String(f.config.related_object_id));
+    const related = objectApiNameById?.get(relatedObjectIdOf(f.config));
     if (related) meta.relatedObject = related;
   }
   return meta;
@@ -69,7 +81,24 @@ export class LoadedFormulaSchema implements FormulaSchema {
   private readonly metas = new Map<string, FormulaFieldMeta[]>();
   private resolverCache: FieldPathResolver | undefined;
 
-  private constructor(readonly object: ObjectRow) {}
+  private constructor(readonly object: ObjectRow) {
+    // The virtual User object: only the fields formulas may read, never loaded.
+    const user: LoadedObject = {
+      id: USER_OBJECT_ID,
+      apiName: USER_OBJECT.apiName,
+      fields: USER_FORMULA_FIELDS.map((f) => ({
+        // No field_definitions row: '' is ignored by the FIELD_IN_USE checks.
+        id: '',
+        object_id: USER_OBJECT_ID,
+        api_name: f.apiName,
+        type: f.type,
+        decimal_places: null,
+        config: {},
+      })),
+    };
+    this.byId.set(user.id, user);
+    this.byName.set(user.apiName.toLowerCase(), user);
+  }
 
   /**
    * @param formulas Formula texts on `object` to follow; default: every
@@ -181,7 +210,7 @@ export class LoadedFormulaSchema implements FormulaSchema {
           part.toLowerCase(),
       );
       if (!rel) return { kind: 'none' };
-      const target = String(rel.config.related_object_id);
+      const target = relatedObjectIdOf(rel.config);
       const next = this.byId.get(target);
       if (!next) return { kind: 'missing', objectId: target };
       current = next;

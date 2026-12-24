@@ -1,8 +1,9 @@
 'use client';
 
-import type { RecordDetail, RecordObjectDescribe } from '@novacrm/shared';
+import { formatUserName, type RecordDetail, type RecordObjectDescribe } from '@novacrm/shared';
 import { useLocale, useTranslations } from 'next-intl';
 import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCurrentUser } from '@/components/current-user';
 import { buttonClass, labelClass, primaryButtonClass } from '@/components/setup/styles';
 import {
   Dialog,
@@ -75,11 +76,16 @@ export function RecordFormDialog({
   const ids = useId();
   const mode = recordId === null ? 'create' : 'edit';
   const fields = useMemo(() => formFields(describe), [describe]);
+  const me = useCurrentUser();
+  /** Shown as the owner of a new record: the current user, or (detail records) the master's owner. */
+  const newOwner = describe.ownerFollowsMaster
+    ? { id: '', name: t('ownerFromMaster') }
+    : me && { id: me.id, name: formatUserName(me, locale === 'en' ? 'en' : 'ja') };
 
   const [load, setLoad] = useState<Load>(() =>
     mode === 'create' ? { state: 'ready' } : { state: 'loading' },
   );
-  const [start, setStart] = useState<FormStart>(() => newRecordStart(fields, parent));
+  const [start, setStart] = useState<FormStart>(() => newRecordStart(fields, parent, newOwner));
   const [values, setValues] = useState<FormValues>(() => start.values);
   // Remounts the inputs (e.g. the rich text editor) when the form is reset.
   const [formKey, setFormKey] = useState(0);
@@ -192,7 +198,7 @@ export function RecordFormDialog({
       return;
     }
     if (andNew) {
-      const fresh = newRecordStart(fields, parent);
+      const fresh = newRecordStart(fields, parent, newOwner);
       setStart(fresh);
       setValues(fresh.values);
       setIssues({});

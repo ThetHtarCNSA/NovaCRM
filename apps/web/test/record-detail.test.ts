@@ -2,6 +2,7 @@ import type { RecordDescribeField, RecordPicklistValue } from '@novacrm/shared';
 import { describe, expect, it } from 'vitest';
 import {
   buildStagePath,
+  canChangeOwner,
   canChangeStage,
   canCreateRelated,
   CLOSED_STEP,
@@ -235,5 +236,24 @@ describe('historyChange', () => {
     expect(historyChange({ ...entry, valuesRecorded: false }, 'ja')).toEqual({ kind: 'changed' });
     const created = { ...entry, valuesRecorded: false, message: { ja: '作成', en: 'Created.' } };
     expect(historyChange(created, 'en')).toEqual({ kind: 'message', text: 'Created.' });
+  });
+});
+
+describe('canChangeOwner', () => {
+  const describeWith = (edit: boolean, ownerFollowsMaster: boolean, readOnly: boolean | null) => ({
+    permissions: { read: true, create: true, edit, delete: false },
+    ownerFollowsMaster,
+    fields:
+      readOnly === null
+        ? []
+        : [field('OwnerId', 0, { type: 'lookup', systemColumn: 'owner_id', readOnly })],
+  });
+
+  it('needs edit permission and an editable OwnerId; never on detail records', () => {
+    expect(canChangeOwner(describeWith(true, false, false))).toBe(true);
+    expect(canChangeOwner(describeWith(false, false, false))).toBe(false);
+    expect(canChangeOwner(describeWith(true, false, true))).toBe(false);
+    expect(canChangeOwner(describeWith(true, false, null))).toBe(false);
+    expect(canChangeOwner(describeWith(true, true, false))).toBe(false);
   });
 });

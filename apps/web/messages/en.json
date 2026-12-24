@@ -498,16 +498,16 @@
   "RecordPage": {
     "backToList": "Back to {plural}",
     "details": "Details",
-    "system": "System information",
-    "owner": "Owner",
     "createdBy": "Created by",
     "updatedBy": "Last modified by",
-    "userAt": "{name}, {at}",
     "edit": "Edit",
     "saved": "\"{name}\" was saved",
     "delete": "Delete",
     "highlights": "Highlights",
-    "customTag": "(Custom)"
+    "customTag": "(Custom)",
+    "changeOwner": "Change Owner",
+    "ownerChanged": "The owner is now {name}",
+    "userAtSeparator": ", "
   },
   "StagePath": {
     "title": "Stage",
@@ -569,7 +569,8 @@
       "FIELD_READ_ONLY": "This field is read-only.",
       "FIELD_MASKED_VALUE": "A masked value cannot be saved. To change it, type the new value."
     },
-    "masterLocked": "The parent of a master-detail relationship can't be changed (reparenting is not allowed)."
+    "masterLocked": "The parent of a master-detail relationship can't be changed (reparenting is not allowed).",
+    "ownerFromMaster": "The master record's owner"
   },
   "RelatedList": {
     "title": "{label} ({count, number})",
@@ -624,5 +625,18 @@
     "deleting": "Deleting…",
     "deleted": "\"{name}\" was deleted",
     "more": "Show more"
+  },
+  "ChangeOwner": {
+    "title": "Change Owner",
+    "current": "Current owner: {name}",
+    "newOwner": "New owner",
+    "detailsNote": "If the record has detail records (master-detail), their owner changes too."
+  },
+  "UserPicker": {
+    "placeholder": "Search by name",
+    "loading": "Searching…",
+    "error": "The users could not be loaded.",
+    "noResults": "No matching users.",
+    "more": "Showing the first {count}. Type a name to narrow the list."
   }
 }

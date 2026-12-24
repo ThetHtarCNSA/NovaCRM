@@ -1,4 +1,4 @@
-import type { RecordDescribeField } from '@novacrm/shared';
+import { type RecordDescribeField, userRefDisplay } from '@novacrm/shared';
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { FieldValue } from '@/components/records/detail/field-value';
@@ -43,8 +43,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 /**
  * Record page (prototype "Record detail"): header with 編集 / 削除, highlights
- * panel, Opportunity stage path, the page layout's fields, system
- * information, related lists, メモ & 添付ファイル and 項目履歴 (the last two only
+ * panel, Opportunity stage path, the page layout's fields, the 作成者 /
+ * 最終更新者 footer, related lists, メモ & 添付ファイル and 項目履歴 (the last two only
  * while the object's setting is on). Activity comes in Milestone 6.
  */
 export default async function RecordPage({ params }: Props) {
@@ -66,6 +66,17 @@ export default async function RecordPage({ params }: Props) {
   const fields = layoutFields(describe);
   const stageField = stagePathField(describe);
   const at = (iso: string) => formatDateTime(iso, locale);
+
+  // 作成者 / 最終更新者 with the time (Asia/Tokyo); only what field-level security shows.
+  const footer = (
+    [
+      ['createdBy', record.createdBy, record.createdAt],
+      ['updatedBy', record.updatedBy, record.updatedAt],
+    ] as const
+  ).flatMap(([key, user, time]) => {
+    const parts = [user && userRefDisplay(user, locale), time && at(time)].filter(Boolean);
+    return parts.length > 0 ? [{ key, label: t(key), text: parts.join(t('userAtSeparator')) }] : [];
+  });
 
   const label = (field: RecordDescribeField) => (
     <>
@@ -96,7 +107,14 @@ export default async function RecordPage({ params }: Props) {
               {record.name}
             </h1>
           </div>
-          <RecordPageActions describe={describe} record={{ id: record.id, name: record.name }} />
+          <RecordPageActions
+            describe={describe}
+            record={{
+              id: record.id,
+              name: record.name,
+              owner: record.owner && userRefDisplay(record.owner, locale),
+            }}
+          />
         </div>
         {highlights.length > 0 && (
           <dl
@@ -149,27 +167,19 @@ export default async function RecordPage({ params }: Props) {
         </dl>
       </section>
 
-      <section className={`${cardClass} px-5 py-4`}>
-        <h2 className="m-0 mb-3 text-base font-bold">{t('system')}</h2>
-        <dl className="m-0 grid gap-x-8 gap-y-3 text-sm sm:grid-cols-3">
-          <div>
-            <dt className="text-xs text-[#5C5C5C]">{t('owner')}</dt>
-            <dd className="m-0">{record.owner.name}</dd>
-          </div>
-          <div>
-            <dt className="text-xs text-[#5C5C5C]">{t('createdBy')}</dt>
-            <dd className="m-0">
-              {t('userAt', { name: record.createdBy.name, at: at(record.createdAt) })}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs text-[#5C5C5C]">{t('updatedBy')}</dt>
-            <dd className="m-0">
-              {t('userAt', { name: record.updatedBy.name, at: at(record.updatedAt) })}
-            </dd>
-          </div>
+      {footer.length > 0 && (
+        <dl
+          className="m-0 flex flex-wrap gap-x-10 gap-y-2 px-5 text-[13px]"
+          data-testid="record-footer"
+        >
+          {footer.map((row) => (
+            <div key={row.key} className="flex flex-wrap gap-x-2">
+              <dt className="text-[#5C5C5C]">{row.label}</dt>
+              <dd className="m-0">{row.text}</dd>
+            </div>
+          ))}
         </dl>
-      </section>
+      )}
 
       {relatedLists.map(({ list, describe: child }) => (
         <RelatedListCard

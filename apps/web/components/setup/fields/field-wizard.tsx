@@ -1,7 +1,7 @@
 'use client';
 
 import {
-  FIELD_TYPES,
+  isComputedField,
   type FieldDetail,
   type FieldTypeKey,
   type FormulaError,
@@ -108,7 +108,7 @@ export function FieldWizard({
     ? fieldPath(object.apiName, field.apiName)
     : fieldsTabPath(object.apiName);
   const layoutName = object.layout ? localizedLabel(object.layout, locale) : t('defaultLayout');
-  const computed = FIELD_TYPES[form.type].readOnly;
+  const computed = isComputedField(form.type, field?.systemColumn);
   const errorText = (key: string) => t(`errors.${key}`);
 
   function set<K extends FieldFormKey>(key: K, value: FieldFormValues[K]) {
@@ -332,7 +332,12 @@ export function FieldWizard({
                               checked={p.visible}
                               onCheckedChange={(v) =>
                                 setForm((f) =>
-                                  setPermission(f, p.profileId, { visible: v === true }),
+                                  setPermission(
+                                    f,
+                                    p.profileId,
+                                    { visible: v === true },
+                                    field?.systemColumn,
+                                  ),
                                 )
                               }
                               aria-label={t('visibleFor', { profile })}
@@ -343,7 +348,12 @@ export function FieldWizard({
                               checked={p.readOnly}
                               onCheckedChange={(v) =>
                                 setForm((f) =>
-                                  setPermission(f, p.profileId, { readOnly: v === true }),
+                                  setPermission(
+                                    f,
+                                    p.profileId,
+                                    { readOnly: v === true },
+                                    field?.systemColumn,
+                                  ),
                                 )
                               }
                               disabled={computed}

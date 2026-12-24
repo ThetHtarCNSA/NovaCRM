@@ -28,6 +28,7 @@ import {
   ensureDefaultLayout,
   grantDefaultFieldPermissions,
   grantDefaultObjectPermissions,
+  provisionSystemFields,
 } from '../tenants/provision-tenant';
 import {
   defaultLayoutSummary,
@@ -117,7 +118,8 @@ export class ObjectsService {
 
   /**
    * Creates a custom object with everything it needs at once: the record-name
-   * field (Text or Auto Number), a default page layout with that field, and
+   * field (Text or Auto Number), the system fields (OwnerId, CreatedById, …),
+   * a default page layout with the name and the owner, and
    * the default object and field permissions of every profile.
    */
   async create(input: CreateObjectInput): Promise<ObjectDetail> {
@@ -169,6 +171,8 @@ export class ObjectsService {
       .returning('id')
       .executeTakeFirstOrThrow();
 
+    const systemFieldIds = await provisionSystemFields(trx, tenantId, object.id);
+
     const base = input.apiName.slice(0, -CUSTOM_SUFFIX.length);
     await ensureDefaultLayout(trx, tenantId, object.id, {
       api_name: `${base}_Layout`,
@@ -176,7 +180,7 @@ export class ObjectsService {
       label_en: `${input.labelEn} Layout`,
     });
     await grantDefaultObjectPermissions(trx, tenantId, [object.id]);
-    await grantDefaultFieldPermissions(trx, tenantId, [field.id]);
+    await grantDefaultFieldPermissions(trx, tenantId, [field.id, ...systemFieldIds]);
 
     return this.detail(trx, object);
   }

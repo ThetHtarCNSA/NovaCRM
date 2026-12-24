@@ -498,16 +498,16 @@
   "RecordPage": {
     "backToList": "{plural} に戻る",
     "details": "詳細",
-    "system": "システム情報",
-    "owner": "所有者",
     "createdBy": "作成者",
     "updatedBy": "最終更新者",
-    "userAt": "{name}、{at}",
     "edit": "編集",
     "saved": "「{name}」を保存しました",
     "delete": "削除",
     "highlights": "主要項目",
-    "customTag": "(カスタム)"
+    "customTag": "(カスタム)",
+    "changeOwner": "所有者の変更",
+    "ownerChanged": "所有者を「{name}」に変更しました",
+    "userAtSeparator": "、"
   },
   "StagePath": {
     "title": "フェーズ",
@@ -569,7 +569,8 @@
       "FIELD_READ_ONLY": "この項目は読み取り専用のため変更できません。",
       "FIELD_MASKED_VALUE": "マスクされた値は保存できません。変更する場合は新しい値をそのまま入力してください。"
     },
-    "masterLocked": "主従関係の親レコードは変更できません（親の変更が許可されていません）。"
+    "masterLocked": "主従関係の親レコードは変更できません（親の変更が許可されていません）。",
+    "ownerFromMaster": "主レコードの所有者"
   },
   "RelatedList": {
     "title": "{label} ({count, number})",
@@ -624,5 +625,18 @@
     "deleting": "削除中…",
     "deleted": "「{name}」を削除しました",
     "more": "さらに表示"
+  },
+  "ChangeOwner": {
+    "title": "所有者の変更",
+    "current": "現在の所有者: {name}",
+    "newOwner": "新しい所有者",
+    "detailsNote": "主従関係の詳細レコードがある場合、その所有者も一緒に変更されます。"
+  },
+  "UserPicker": {
+    "placeholder": "名前で検索",
+    "loading": "検索中…",
+    "error": "ユーザーを読み込めませんでした。",
+    "noResults": "該当するユーザーがいません。",
+    "more": "先頭の{count}件を表示しています。名前で絞り込んでください。"
   }
 }

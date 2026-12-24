@@ -8,17 +8,25 @@ import {
   fieldKey,
   type FormulaFieldMeta,
   formulaResultValue,
+  formatUserName,
   type RecordFieldValue,
+  type RecordLocale,
+  SYSTEM_FIELDS,
 } from '@novacrm/shared';
 import { type Selectable, sql, type Transaction } from 'kysely';
 import type { Database, RecordsTable } from '../../database/database';
-import { LoadedFormulaSchema } from '../metadata/formula-metadata';
+import { LoadedFormulaSchema, USER_OBJECT_ID } from '../metadata/formula-metadata';
 import type { ObjectRow } from '../metadata/metadata-rows';
 import type { RecordField } from './record-fields';
 
 type Trx = Transaction<Database>;
 type RecordRow = Selectable<RecordsTable>;
-type ParentRow = Pick<RecordRow, 'id' | 'object_id' | 'name' | 'data'>;
+
+/** A record (or user) as formulas read it: values by field api_name. */
+interface FormulaRecord {
+  objectId: string;
+  values: Record<string, unknown>;
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -38,6 +46,8 @@ interface ParentPath {
  * - Parent records: loaded in batches, one query per relationship level for
  *   all the records of the page (no N+1), in the request's transaction (RLS:
  *   another tenant's record is never read). Deleted parents are blank.
+ * - Users (Owner.Name, CreatedBy.Email, …) are parents too: one query per
+ *   level, only the name and email columns.
  * - System mode (Salesforce): the formula reads parent fields whatever the
  *   caller's object permissions and field-level security; only the formula
  *   field's own FLS applies.
@@ -45,7 +55,7 @@ interface ParentPath {
  *   field only.
  */
 export class FormulaValues {
-  private readonly parents = new Map<string, ParentRow>();
+  private readonly parents = new Map<string, FormulaRecord>();
   private readonly checked = new Map<string, CheckFormulaResult>();
   private readonly checkedCache = new Map<string, CheckFormulaResult>();
   private readonly now = new Date();
@@ -53,13 +63,15 @@ export class FormulaValues {
   private constructor(
     private readonly schema: LoadedFormulaSchema,
     private readonly paths: ParentPath[],
+    private readonly locale: RecordLocale,
   ) {}
 
-  /** Prepares the formula fields `fields` of `object` (null when there are none). */
+  /** Prepares the formula fields `fields` of `object` (null when there are none); `locale`: order of user names. */
   static async prepare(
     trx: Trx,
     object: ObjectRow,
     fields: readonly RecordField[],
+    locale: RecordLocale = 'ja',
   ): Promise<FormulaValues | null> {
     const formulas = fields.filter((f) => f.type === 'formula');
     if (formulas.length === 0) return null;
@@ -77,6 +89,7 @@ export class FormulaValues {
     return new FormulaValues(
       schema,
       [...paths.values()].sort((a, b) => a.fields.length - b.fields.length),
+      locale,
     );
   }
 
@@ -95,21 +108,37 @@ export class FormulaValues {
     const maxLevel = this.paths.at(-1)?.fields.length ?? 0;
     for (let level = 1; level <= maxLevel; level += 1) {
       const ids = new Set<string>();
+      const userIds = new Set<string>();
       for (const path of this.paths.filter((p) => p.fields.length === level)) {
         for (const row of rows) {
-          const from = this.walk(row, path.fields.slice(0, -1));
-          const id = from?.data[path.fields.at(-1)!];
-          if (typeof id === 'string' && UUID.test(id) && !this.parents.has(id)) ids.add(id);
+          const from = this.walk(toFormulaRecord(row), path.fields.slice(0, -1));
+          const id = from?.values[path.fields.at(-1)!];
+          if (typeof id !== 'string' || !UUID.test(id) || this.parents.has(id)) continue;
+          (path.objectId === USER_OBJECT_ID ? userIds : ids).add(id);
         }
       }
+      if (userIds.size > 0) await this.loadUsers(trx, [...userIds]);
       if (ids.size === 0) continue;
       const found = await trx
         .selectFrom('records')
-        .select(['id', 'object_id', 'name', 'data'])
+        .selectAll()
         .where('id', '=', sql<string>`any(${[...ids]}::uuid[])`)
         .where('is_deleted', '=', false)
         .execute();
-      for (const parent of found) this.parents.set(parent.id, parent);
+      for (const parent of found) this.parents.set(parent.id, toFormulaRecord(parent));
+    }
+  }
+
+  /** Users read by formulas: never more columns than USER_FORMULA_FIELDS needs. */
+  private async loadUsers(trx: Trx, ids: string[]): Promise<void> {
+    const found = await trx
+      .selectFrom('users')
+      .select(['id', 'last_name', 'first_name', 'email'])
+      .where('id', 'in', ids)
+      .execute();
+    for (const u of found) {
+      const name = formatUserName({ lastName: u.last_name, firstName: u.first_name }, this.locale);
+      this.parents.set(u.id, { objectId: USER_OBJECT_ID, values: { Name: name, Email: u.email } });
     }
   }
 
@@ -117,16 +146,16 @@ export class FormulaValues {
    * The record reached from `row` through `fields`, or null when a lookup on
    * the way is blank or its record missing, deleted or of another object.
    */
-  private walk(row: ParentRow, fields: readonly string[]): ParentRow | null {
-    let current: ParentRow = row;
+  private walk(row: FormulaRecord, fields: readonly string[]): FormulaRecord | null {
+    let current: FormulaRecord = row;
     for (let i = 0; i < fields.length; i += 1) {
-      const id = current.data[fields[i]!];
+      const id = current.values[fields[i]!];
       const next = typeof id === 'string' ? this.parents.get(id) : undefined;
       if (!next) return null;
       const expected = this.paths.find(
         (p) => p.fields.length === i + 1 && p.fields.every((f, j) => f === fields[j]),
       );
-      if (expected && next.object_id !== expected.objectId) return null;
+      if (expected && next.objectId !== expected.objectId) return null;
       current = next;
     }
     return current;
@@ -137,6 +166,7 @@ export class FormulaValues {
     const objectApiName = this.schema.object.api_name;
     const meta = this.schema.fields.find((m) => m.apiName === field.apiName);
     if (!meta?.returnType) return { value: null, display: null };
+    const record = toFormulaRecord(row);
     const resolver = this.schema.resolver;
     let checked = this.checked.get(meta.apiName);
     if (!checked) {
@@ -149,7 +179,7 @@ export class FormulaValues {
       this.checked.set(meta.apiName, checked);
     }
     const result = checked.ok
-      ? evaluateCheckedFormula(checked, withName(row), {
+      ? evaluateCheckedFormula(checked, record.values, {
           fields: this.schema.fields,
           objectApiName,
           resolver,
@@ -159,19 +189,21 @@ export class FormulaValues {
           now: this.now,
           timeZone: DEFAULT_TIME_ZONE,
           checkedCache: this.checkedCache,
-          parentRecord: (path) => {
-            const parent = this.walk(row, path);
-            return parent ? withName(parent) : null;
-          },
+          parentRecord: (path) => this.walk(record, path)?.values ?? null,
         })
       : checked;
     return formulaResultValue(field, result, display);
   }
 }
 
-/** records.data with the record name as `Name` (what formulas read). */
-function withName(row: ParentRow): Record<string, unknown> {
-  return { ...row.data, Name: row.name };
+/** records.data with the record name as `Name` and the system fields (what formulas read). */
+function toFormulaRecord(row: RecordRow): FormulaRecord {
+  const values: Record<string, unknown> = { ...row.data, Name: row.name };
+  for (const { apiName, column } of SYSTEM_FIELDS) {
+    const value = row[column];
+    values[apiName] = value instanceof Date ? value.toISOString() : value;
+  }
+  return { objectId: row.object_id, values };
 }
 
 /**

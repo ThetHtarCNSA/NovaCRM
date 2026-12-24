@@ -3,6 +3,7 @@ import {
   defaultFieldValue,
   FIELD_TYPES,
   formatFieldValue,
+  isComputedField,
   maskEncryptedValue,
   type ObjectAction,
   pickListColumns,
@@ -21,7 +22,9 @@ import {
   type RelatedListPage,
   type RelatedListsResponse,
   SORTABLE_FIELD_TYPES,
+  type SystemColumn,
   summarizeDeleteImpacts,
+  userRefDisplay,
   validateFieldValue,
 } from '@novacrm/shared';
 import { type RawBuilder, sql, type Selectable, type Transaction } from 'kysely';
@@ -41,8 +44,9 @@ import { decryptFieldValue, encryptFieldValue } from './field-crypto';
 import { FormulaValues } from './formula-values';
 import { applyDelete, collectDeleteSet, lockDeleteSet, planDelete } from './record-delete';
 import { encodeCursor, parseListQuery } from './record-query';
-import { loadRecordFields, type RecordField } from './record-fields';
+import { loadRecordFields, type RecordField, storedValue } from './record-fields';
 import { writeFieldHistory } from './record-history';
+import { syncDetailOwners } from './record-owner';
 import { loadUserRefs } from './user-refs';
 import { duplicateValueError, insertRecords } from './record-store';
 import { sanitizeRichText } from './rich-text';
@@ -84,7 +88,7 @@ interface RelatedScope {
   childrenOf: (id: string) => RawBuilder<boolean>;
 }
 
-const isComputed = (f: RecordField) => FIELD_TYPES[f.type].readOnly;
+const isComputed = (f: RecordField) => isComputedField(f.type, f.systemColumn);
 const isBlank = (v: unknown) => v === null || v === undefined;
 
 /**
@@ -107,6 +111,8 @@ const isBlank = (v: unknown) => v === null || v === undefined;
  * changed) and delete (cascades included) of a detail (rollup-engine.ts).
  * Formula fields are computed when records are read (formula-values.ts):
  * parent records of cross-object formulas are loaded in batches.
+ * System fields (OwnerId, CreatedById, …) are columns of records. The owner of
+ * a master-detail detail is always its master's owner (record-owner.ts).
  * Field history is written with the change, in the same transaction
  * (record-history.ts), and read by RecordHistoryService.
  */
@@ -299,6 +305,7 @@ export class RecordsService {
           SORTABLE_FIELD_TYPES.includes(f.type) &&
           (f.relatedObjectId === null || relatedObject?.readable === true),
         relatedObject,
+        ...(f.systemColumn ? { systemColumn: f.systemColumn } : {}),
       };
     });
 
@@ -314,6 +321,7 @@ export class RecordsService {
       recordNameType: object.record_name_type,
       trackFieldHistory: object.track_field_history,
       notesAndAttachments: object.notes_and_attachments,
+      ownerFollowsMaster: followsMaster(scope),
       permissions: await this.permissions.objectAccess(
         { id: object.id },
         { trx: scope.trx, auth: scope.auth },
@@ -330,7 +338,7 @@ export class RecordsService {
   ): Promise<RecordDetail> {
     const scope = await this.scope(objectApiName, 'create', locale, true);
     const errors: FieldError[] = [];
-    const values = this.validateInput(scope, input.data, null, errors);
+    const values = this.validateInput(scope, withOwner(scope, input, errors), null, errors);
 
     // Defaults, then required fields (a default can satisfy `required`).
     for (const field of scope.fields) {
@@ -345,9 +353,10 @@ export class RecordsService {
         errors.push({ path: `data.${field.apiName}`, code: 'FIELD_REQUIRED' });
       }
     }
-    await this.checkReferences(scope, values, errors);
-    const ownerId = input.ownerId ?? scope.auth.userId;
-    if (input.ownerId !== undefined) await this.checkOwner(scope, input.ownerId, errors);
+    const masterOwner = await this.checkReferences(scope, values, errors);
+    const chosenOwner = takeOwner(values);
+    if (chosenOwner) await this.checkOwner(scope, chosenOwner, input, errors);
+    const ownerId = masterOwner ?? chosenOwner?.id ?? scope.auth.userId;
     if (errors.length > 0) throw new AppError(400, 'VALIDATION_FAILED', {}, errors);
 
     let name: string | undefined;
@@ -383,7 +392,7 @@ export class RecordsService {
     await lockMastersOfDetail(scope.trx, scope.object.id, id);
     const row = await this.findRow(scope, id, true);
     const errors: FieldError[] = [];
-    const values = this.validateInput(scope, input.data, row, errors);
+    const values = this.validateInput(scope, withOwner(scope, input, errors, row), row, errors);
     const reparenting: FieldError[] = [];
 
     for (const [field, value] of values) {
@@ -403,11 +412,14 @@ export class RecordsService {
     if (reparenting.length > 0) {
       throw new AppError(409, 'RECORD_REPARENTING_NOT_ALLOWED', {}, [...reparenting, ...errors]);
     }
-    await this.checkReferences(scope, values, errors);
-    if (input.ownerId !== undefined && input.ownerId !== row.owner_id) {
-      await this.checkOwner(scope, input.ownerId, errors);
+    const masterOwner = await this.checkReferences(scope, values, errors);
+    const chosenOwner = takeOwner(values);
+    if (chosenOwner && chosenOwner.id !== row.owner_id) {
+      await this.checkOwner(scope, chosenOwner, input, errors);
     }
     if (errors.length > 0) throw new AppError(400, 'VALIDATION_FAILED', {}, errors);
+
+    const ownerId = masterOwner ?? chosenOwner?.id ?? row.owner_id;
 
     let name = row.name;
     const data: Record<string, unknown> = { ...row.data };
@@ -423,7 +435,7 @@ export class RecordsService {
         .set({
           name,
           data: JSON.stringify(data),
-          owner_id: input.ownerId ?? row.owner_id,
+          owner_id: ownerId,
           updated_by: scope.auth.userId,
           updated_at: now,
         })
@@ -437,18 +449,22 @@ export class RecordsService {
         scope.trx,
         { tenantId: scope.auth.tenantId, userId: scope.auth.userId, now },
         scope.fields
-          .filter((field) => values.has(field))
+          .filter((field) => values.has(field) || field.systemColumn === 'owner_id')
           .map((field) => ({
             recordId: row.id,
             field,
-            before: field.isNameField ? row.name : row.data[field.apiName],
-            after: field.isNameField ? name : data[field.apiName],
+            before: storedValue(row, field),
+            after: storedValue({ ...row, name, data, owner_id: ownerId }, field),
           })),
         // Encrypting the same text again gives another ciphertext.
         ({ field, before, after }) =>
           field.type === 'encrypted_text' &&
           this.decrypt(scope, field, before) === this.decrypt(scope, field, after),
       );
+    }
+    if (ownerId !== row.owner_id) {
+      const { tenantId, userId } = scope.auth;
+      await syncDetailOwners(scope.trx, { tenantId, userId, now }, [row.id]);
     }
     await recalculateForDetailChanges(scope.trx, scope.object.id, [
       { before: row.data, after: data },
@@ -762,11 +778,7 @@ export class RecordsService {
         errors.push({ path, code: 'FIELD_READ_ONLY' });
         continue;
       }
-      let existing: unknown = row
-        ? field.isNameField
-          ? row.name
-          : row.data[field.apiName]
-        : undefined;
+      let existing: unknown = row ? storedValue(row, field) : undefined;
       if (field.type === 'encrypted_text' && row) existing = this.decrypt(scope, field, existing);
       const input =
         field.type === 'rich_text_area' && typeof raw === 'string' ? sanitizeRichText(raw) : raw;
@@ -780,23 +792,28 @@ export class RecordsService {
     return values;
   }
 
-  /** Lookup / master-detail values: a live record of the related object the caller can read. */
+  /**
+   * Lookup / master-detail values: a live record of the related object the
+   * caller can read. Returns the owner of the record in the primary
+   * master-detail field when `values` sets it (the detail's owner), read from
+   * the locked row; otherwise null.
+   */
   private async checkReferences(
     scope: ObjectScope,
     values: Map<RecordField, unknown>,
     errors: FieldError[],
-  ): Promise<void> {
+  ): Promise<string | null> {
     const refs = [...values].filter(
       (e): e is [RecordField, string] => e[0].relatedObjectId !== null && typeof e[1] === 'string',
     );
-    if (refs.length === 0) return;
+    if (refs.length === 0) return null;
     const ids = [...new Set(refs.map(([, id]) => id))];
     // FOR KEY SHARE: the referenced records cannot be deleted until this
     // write ends; a delete already under way is waited for, then the
     // reference is refused (is_deleted is checked again on the new version).
     const found = await scope.trx
       .selectFrom('records')
-      .select(['id', 'object_id'])
+      .select(['id', 'object_id', 'owner_id'])
       .where('id', 'in', ids)
       .where('is_deleted', '=', false)
       .orderBy('id')
@@ -808,16 +825,30 @@ export class RecordsService {
         (await scope.readable(field.relatedObjectId!));
       if (!ok) errors.push({ path: `data.${field.apiName}`, code: 'FIELD_INVALID_REFERENCE' });
     }
+    const masterId = refs.find(([field]) => field.isPrimaryMaster)?.[1];
+    return found.find((r) => r.id === masterId)?.owner_id ?? null;
   }
 
-  private async checkOwner(scope: ObjectScope, ownerId: string, errors: FieldError[]) {
+  /** A new owner must be an active user of the tenant. */
+  private async checkOwner(
+    scope: ObjectScope,
+    owner: { field: RecordField; id: string | null },
+    input: RecordWriteInput,
+    errors: FieldError[],
+  ): Promise<void> {
+    // Reported where the client sent it.
+    const path = input.ownerId !== undefined ? 'ownerId' : `data.${owner.field.apiName}`;
+    if (owner.id === null) {
+      errors.push({ path, code: 'FIELD_REQUIRED' });
+      return;
+    }
     const user = await scope.trx
       .selectFrom('users')
       .select('id')
-      .where('id', '=', ownerId)
+      .where('id', '=', owner.id)
       .where('status', '=', 'active')
       .executeTakeFirst();
-    if (!user) errors.push({ path: 'ownerId', code: 'FIELD_INVALID_REFERENCE' });
+    if (!user) errors.push({ path, code: 'FIELD_INVALID_REFERENCE' });
   }
 
   private toStored(scope: ObjectScope, field: RecordField, value: unknown): unknown {
@@ -872,15 +903,21 @@ export class RecordsService {
       scope.trx,
       scope.object,
       visible.filter((f) => f.type === 'formula'),
+      scope.locale,
     );
     await formulas?.loadParents(scope.trx, rows);
 
+    // Field-level security of the system fields (OwnerId, CreatedById, …).
+    const shows = (column: SystemColumn) => visible.some((f) => f.systemColumn === column);
     const display = { locale: scope.locale, timeZone: scope.timeZone };
     return rows.map((row) => {
       const fields: Record<string, RecordFieldValue> = {};
       for (const f of visible) {
-        const stored = f.isNameField ? row.name : (row.data[f.apiName] ?? null);
-        if (f.type === 'formula') {
+        const stored = storedValue(row, f);
+        if (f.systemColumn && f.type === 'lookup') {
+          const text = userRefDisplay(userRef(String(stored)), scope.locale);
+          fields[f.apiName] = { value: stored, display: text };
+        } else if (f.type === 'formula') {
           fields[f.apiName] = formulas?.value(row, f, display) ?? { value: null, display: null };
         } else if (f.type === 'encrypted_text') {
           const plain = this.decrypt(scope, f, stored);
@@ -905,15 +942,62 @@ export class RecordsService {
         id: row.id,
         objectApiName: scope.object.api_name,
         name: row.name,
-        owner: userRef(row.owner_id),
-        createdBy: userRef(row.created_by),
-        createdAt: row.created_at.toISOString(),
-        updatedBy: userRef(row.updated_by),
-        updatedAt: row.updated_at.toISOString(),
+        owner: shows('owner_id') ? userRef(row.owner_id) : null,
+        createdBy: shows('created_by') ? userRef(row.created_by) : null,
+        createdAt: shows('created_at') ? row.created_at.toISOString() : null,
+        updatedBy: shows('updated_by') ? userRef(row.updated_by) : null,
+        updatedAt: shows('updated_at') ? row.updated_at.toISOString() : null,
         fields,
       };
     });
   }
+}
+
+/** The object is the detail of a master-detail relationship: its records have their master's owner. */
+function followsMaster(scope: ObjectScope): boolean {
+  return scope.fields.some((f) => f.isPrimaryMaster);
+}
+
+/**
+ * The request's `data` with `ownerId` as its OwnerId value, so both ways to
+ * set the owner follow the same rules (field-level security included).
+ * 409 when the record's owner is decided by its master (sending the owner it
+ * already has is fine).
+ */
+function withOwner(
+  scope: ObjectScope,
+  input: RecordWriteInput,
+  errors: FieldError[],
+  row?: RecordRow,
+): Record<string, unknown> {
+  const field = scope.fields.find((f) => f.systemColumn === 'owner_id');
+  if (!field) return input.data;
+  const key = Object.keys(input.data).find((k) => k.toLowerCase() === field.apiName.toLowerCase());
+  if (key === undefined && input.ownerId === undefined) return input.data;
+  const { [key ?? field.apiName]: inData, ...others } = input.data;
+  if (key !== undefined && input.ownerId !== undefined && inData !== input.ownerId) {
+    errors.push({ path: 'ownerId', code: 'FIELD_DUPLICATE' });
+  }
+  const owner = input.ownerId ?? inData;
+  if (followsMaster(scope) && field.visible) {
+    if (row && typeof owner === 'string' && owner.toLowerCase() === row.owner_id) return others;
+    throw new AppError(409, 'RECORD_OWNER_FOLLOWS_MASTER', {}, [
+      { path: `data.${field.apiName}`, code: 'RECORD_OWNER_FOLLOWS_MASTER' },
+    ]);
+  }
+  return { ...others, [field.apiName]: owner };
+}
+
+/** Takes the owner out of the values to store in `data` (it is a column); null when not sent. */
+function takeOwner(
+  values: Map<RecordField, unknown>,
+): { field: RecordField; id: string | null } | null {
+  for (const [field, value] of values) {
+    if (field.systemColumn !== 'owner_id') continue;
+    values.delete(field);
+    return { field, id: typeof value === 'string' ? value : null };
+  }
+  return null;
 }
 
 function single(value: unknown): string | undefined {

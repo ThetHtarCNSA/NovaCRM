@@ -73,3 +73,18 @@ export interface RoleSummary {
   labelEn: string;
   parentRoleId: string | null;
 }
+
+/** At most this many users per GET /users/lookup. */
+export const USER_LOOKUP_LIMIT = 20;
+export const USER_LOOKUP_QUERY_MAX_LENGTH = 100;
+
+/**
+ * One user of GET /users/lookup (the owner picker, for every signed-in user).
+ * Deliberately only these three values: never add account data here.
+ */
+export interface UserLookupItem {
+  id: string;
+  name: string;
+  /** Tells people with the same name apart: the role, or the email's local part. */
+  secondary: string;
+}

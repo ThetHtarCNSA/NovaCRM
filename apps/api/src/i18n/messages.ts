@@ -50,6 +50,8 @@ const ja = {
     '次のレコードがこのレコードを参照しているため、削除できません: {references}。先に参照を解除するか、それらのレコードを削除してください。',
   RECORD_REPARENTING_NOT_ALLOWED:
     'この主従関係項目は親の変更（親の付け替え）が許可されていないため、作成後は変更できません。',
+  RECORD_OWNER_FOLLOWS_MASTER:
+    'このレコードの所有者は主レコードの所有者と同じになるため、変更できません。主レコードの所有者を変更してください。',
   RECORD_DELETED: '「{name}」を削除しました。',
   RECORD_HISTORY_CREATED: '作成されました。',
   ATTACHMENT_TOO_LARGE: 'ファイルサイズは{max}MB以下にしてください。',
@@ -160,6 +162,8 @@ const en: Record<MessageKey, string> = {
     'This record cannot be deleted because other records refer to it: {references}. Remove those references or delete those records first.',
   RECORD_REPARENTING_NOT_ALLOWED:
     'This master-detail field does not allow reparenting, so it cannot change after the record is created.',
+  RECORD_OWNER_FOLLOWS_MASTER:
+    'The owner of this record is always the owner of its master record. Change the owner of the master record instead.',
   RECORD_DELETED: '"{name}" was deleted.',
   RECORD_HISTORY_CREATED: 'Created.',
   ATTACHMENT_TOO_LARGE: 'The file must be {max} MB or smaller.',

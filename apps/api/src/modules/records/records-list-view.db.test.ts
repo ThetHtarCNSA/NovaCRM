@@ -256,6 +256,11 @@ describe('GET /records/:object/describe', () => {
       'Site__c',
       'Mail__c',
       'Off__c',
+      'OwnerId',
+      'CreatedById',
+      'CreatedDate',
+      'LastModifiedById',
+      'LastModifiedDate',
     ]);
     // Name first; multi-line text skipped; 6 columns.
     expect(d.listColumns).toEqual([

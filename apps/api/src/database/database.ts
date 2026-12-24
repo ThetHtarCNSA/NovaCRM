@@ -4,6 +4,7 @@ import type {
   LocalizedText,
   NavCustomLabel,
   RollUpRecalcStatus,
+  SystemColumn,
 } from '@novacrm/shared';
 import { Pool } from 'pg';
 
@@ -105,6 +106,8 @@ export interface FieldDefinitionsTable extends TenantScoped {
   is_custom: Generated<boolean>;
   /** The record-name field (maps to records.name); cannot be deleted or removed from layouts. */
   is_name_field: Generated<boolean>;
+  /** System fields only: the `records` column that holds the value (migration 0014). */
+  system_column: ColumnType<SystemColumn | null, SystemColumn | null | undefined, never>;
   required: Generated<boolean>;
   unique: Generated<boolean>;
   case_sensitive: Generated<boolean>;
