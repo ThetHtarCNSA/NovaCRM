@@ -3,7 +3,7 @@
 import type { RecordDeletePreview, RecordDeleteResult, RecordDetail } from '@novacrm/shared';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
-import { buttonClass } from '@/components/setup/styles';
+import { buttonClass, dangerButtonClass } from '@/components/setup/styles';
 import {
   Dialog,
   DialogContent,
@@ -26,9 +26,6 @@ type Props = {
 
 type PreviewState =
   { status: 'loading' } | { status: 'ready'; preview: RecordDeletePreview } | { status: 'failed' };
-
-const dangerButtonClass =
-  'inline-flex h-9 items-center justify-center whitespace-nowrap rounded-md border border-[#BA0517] bg-[#BA0517] px-4 text-[13px] font-semibold text-white hover:bg-[#8E030F] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring';
 
 /**
  * Confirms and deletes one record (DELETE /records/:object/:id). On open it

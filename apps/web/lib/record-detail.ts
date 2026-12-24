@@ -1,8 +1,10 @@
 import type {
   RecordDescribeField,
   RecordDetail,
+  RecordHistoryEntry,
   RecordObjectDescribe,
   RecordPicklistValue,
+  RelatedListInfo,
 } from '@novacrm/shared';
 
 /** How many fields the highlights panel shows (Salesforce compact layout). */
@@ -143,4 +145,49 @@ export function canChangeStage(
 /** The stored stage of a record. */
 export function storedStage(record: Pick<RecordDetail, 'fields'>): unknown {
   return record.fields[STAGE_FIELD]?.value ?? null;
+}
+
+// --- related lists ------------------------------------------------------------------------
+
+/**
+ * Whether a related list offers 「+ 新規」: the caller may create child records
+ * and may set the field that links them to this record (a field read-only by
+ * FLS would leave the new record without its parent).
+ */
+export function canCreateRelated(
+  info: Pick<RelatedListInfo, 'canCreate' | 'fieldApiName'>,
+  child: Pick<RecordObjectDescribe, 'fields'>,
+): boolean {
+  const link = child.fields.find((f) => f.apiName === info.fieldApiName);
+  return info.canCreate && link !== undefined && !link.readOnly;
+}
+
+// --- field history ------------------------------------------------------------------------
+
+/** What the 変更内容 column of a history row says. */
+export type HistoryChange =
+  /** The "Created." row. */
+  | { kind: 'message'; text: string }
+  /** Long text, rich text, encrypted text: only that it changed. */
+  | { kind: 'changed' }
+  | { kind: 'values'; from: HistoryValue; to: HistoryValue };
+
+/** `hidden`: a related record of an object the caller may not read. */
+export type HistoryValue = { kind: 'text'; text: string } | { kind: 'blank' } | { kind: 'hidden' };
+
+function historyValue(value: RecordHistoryEntry['oldValue']): HistoryValue {
+  if (value === null) return { kind: 'blank' };
+  if (value.display === null) return { kind: 'hidden' };
+  return value.display === '' ? { kind: 'blank' } : { kind: 'text', text: value.display };
+}
+
+export function historyChange(
+  entry: Pick<RecordHistoryEntry, 'message' | 'valuesRecorded' | 'oldValue' | 'newValue'>,
+  locale: string,
+): HistoryChange {
+  if (entry.message) {
+    return { kind: 'message', text: locale === 'en' ? entry.message.en : entry.message.ja };
+  }
+  if (!entry.valuesRecorded) return { kind: 'changed' };
+  return { kind: 'values', from: historyValue(entry.oldValue), to: historyValue(entry.newValue) };
 }

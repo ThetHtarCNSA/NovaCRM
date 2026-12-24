@@ -452,12 +452,13 @@
     "deleted": "「{name}」を削除しました",
     "deletedWithDetails": "「{name}」を削除しました（関連する {details} も削除されました）",
     "deletePreviewLoading": "関連レコードを確認しています…",
-    "deleteCascade": "次の関連レコードも削除されます: {items}",
+    "deleteCascade": "関連する{items}も削除されます",
     "deleteCleared": "次のレコードの参照項目は空になります: {items}",
     "deleteBlocked": "次のレコードがこのレコードを参照しているため、削除できません: {items}",
     "invalidState": "リストの条件が正しくないため、最初のページを表示しています。",
     "saved": "「{name}」を保存しました",
-    "formulaNotSortable": "数式項目は並べ替え・絞り込みできません"
+    "formulaNotSortable": "数式項目は並べ替え・絞り込みできません",
+    "backToRecord": "「{name}」に戻る"
   },
   "RecordPage": {
     "backToList": "{plural} に戻る",
@@ -532,6 +533,61 @@
       "FIELD_INVALID_REFERENCE": "選択した値が存在しません。",
       "FIELD_READ_ONLY": "この項目は読み取り専用のため変更できません。",
       "FIELD_MASKED_VALUE": "マスクされた値は保存できません。変更する場合は新しい値をそのまま入力してください。"
-    }
+    },
+    "masterLocked": "主従関係の親レコードは変更できません（親の変更が許可されていません）。"
+  },
+  "RelatedList": {
+    "title": "{label} ({count, number})",
+    "new": "+ 新規",
+    "viewAll": "すべて表示",
+    "empty": "関連レコードはありません",
+    "created": "「{name}」を作成しました"
+  },
+  "RecordHistory": {
+    "title": "項目履歴",
+    "date": "日時",
+    "field": "項目",
+    "user": "ユーザー",
+    "change": "変更内容",
+    "changed": "変更されました",
+    "blank": "（空白）",
+    "hidden": "（表示する権限がありません）",
+    "from": "変更前",
+    "to": "変更後",
+    "empty": "まだ変更履歴はありません",
+    "more": "さらに表示",
+    "loading": "読み込み中…"
+  },
+  "NotesAttachments": {
+    "title": "メモ & 添付ファイル ({count, number})",
+    "notes": "メモ",
+    "files": "添付ファイル",
+    "noteTitle": "メモのタイトル",
+    "noteBody": "メモの内容（任意）",
+    "addNote": "メモを追加",
+    "adding": "追加中…",
+    "noteAdded": "メモを追加しました",
+    "noNotes": "メモはまだありません",
+    "noFiles": "添付ファイルはまだありません",
+    "by": "{name}、{at}",
+    "dropHere": "ここにファイルをドラッグ & ドロップ",
+    "chooseFile": "ファイルを選択",
+    "maxSize": "1 ファイル {max} MB まで",
+    "uploading": "「{name}」をアップロード中…",
+    "uploaded": "「{name}」をアップロードしました",
+    "uploadedMany": "{count, number} 件のファイルをアップロードしました",
+    "tooLarge": "「{name}」は {max} MB を超えているため、アップロードできません。",
+    "emptyFile": "「{name}」は空のファイルのため、アップロードできません。",
+    "uploadFailed": "「{name}」: {message}",
+    "download": "ダウンロード",
+    "downloadFor": "「{name}」をダウンロード",
+    "delete": "削除",
+    "deleteFor": "「{name}」を削除",
+    "deleteNoteTitle": "メモの削除",
+    "deleteFileTitle": "添付ファイルの削除",
+    "deleteConfirm": "「{name}」を削除しますか？この操作は元に戻せません。",
+    "deleting": "削除中…",
+    "deleted": "「{name}」を削除しました",
+    "more": "さらに表示"
   }
 }

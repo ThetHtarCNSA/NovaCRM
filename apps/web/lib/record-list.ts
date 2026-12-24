@@ -54,6 +54,16 @@ export function recordPath(objectApiName: string, recordId: string): string {
   return `${objectListPath(objectApiName)}/${encodeURIComponent(recordId)}`;
 }
 
+/** Locale-less path of 「すべて表示」 of a related list. */
+export function relatedListPath(
+  parentObject: string,
+  parentId: string,
+  childObject: string,
+  childField: string,
+): string {
+  return `${recordPath(parentObject, parentId)}/related/${encodeURIComponent(childObject)}/${encodeURIComponent(childField)}`;
+}
+
 /** Reads the list state from the page's search params (bad values are ignored). */
 export function parseListState(params: SearchParams): ListState {
   const q = (first(params.q) ?? '').trim();
@@ -92,8 +102,13 @@ export function listQueryString(state: ListState): string {
 
 /** Locale-less href of the list in a given state. */
 export function listHref(objectApiName: string, state: ListState): string {
+  return listHrefAt(objectListPath(objectApiName), state);
+}
+
+/** Locale-less href of a list page at `path` (an object's list or a related list). */
+export function listHrefAt(path: string, state: ListState): string {
   const query = listQueryString(state);
-  return `${objectListPath(objectApiName)}${query ? `?${query}` : ''}`;
+  return `${path}${query ? `?${query}` : ''}`;
 }
 
 /** Query string for GET /records/:object of the current page. */

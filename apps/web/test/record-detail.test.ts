@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest';
 import {
   buildStagePath,
   canChangeStage,
+  canCreateRelated,
   CLOSED_STEP,
   closedStages,
   highlightFields,
+  historyChange,
   isCustomField,
   layoutFields,
   nextStageStep,
@@ -202,5 +204,36 @@ describe('stage path', () => {
     expect(canChangeStage(perms(true), { readOnly: false })).toBe(true);
     expect(canChangeStage(perms(false), { readOnly: false })).toBe(false);
     expect(canChangeStage(perms(true), { readOnly: true })).toBe(false);
+  });
+});
+
+describe('canCreateRelated', () => {
+  const info = { canCreate: true, fieldApiName: 'Parent__c' };
+  it('needs create access and a writable relationship field', () => {
+    const link = field('Parent__c', 0);
+    expect(canCreateRelated(info, { fields: [link] })).toBe(true);
+    expect(canCreateRelated({ ...info, canCreate: false }, { fields: [link] })).toBe(false);
+    expect(canCreateRelated(info, { fields: [{ ...link, readOnly: true }] })).toBe(false);
+    expect(canCreateRelated(info, { fields: [] })).toBe(false);
+  });
+});
+
+describe('historyChange', () => {
+  const entry = { message: null, valuesRecorded: true, oldValue: null, newValue: null };
+  it('old → new, with blank and unreadable values', () => {
+    expect(historyChange({ ...entry, newValue: { value: '15', display: '¥15' } }, 'ja')).toEqual({
+      kind: 'values',
+      from: { kind: 'blank' },
+      to: { kind: 'text', text: '¥15' },
+    });
+    expect(
+      historyChange({ ...entry, oldValue: { value: 'some-id', display: null } }, 'ja'),
+    ).toEqual({ kind: 'values', from: { kind: 'hidden' }, to: { kind: 'blank' } });
+  });
+
+  it('values not recorded: only that it changed; the created row: its message', () => {
+    expect(historyChange({ ...entry, valuesRecorded: false }, 'ja')).toEqual({ kind: 'changed' });
+    const created = { ...entry, valuesRecorded: false, message: { ja: '作成', en: 'Created.' } };
+    expect(historyChange(created, 'en')).toEqual({ kind: 'message', text: 'Created.' });
   });
 });

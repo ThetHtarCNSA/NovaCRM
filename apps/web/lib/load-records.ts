@@ -1,6 +1,17 @@
-import type { RecordDetail, RecordListResponse, RecordObjectDescribe } from '@novacrm/shared';
+import type {
+  AttachmentListResponse,
+  NoteListResponse,
+  RecordDetail,
+  RecordHistoryResponse,
+  RecordListResponse,
+  RecordObjectDescribe,
+  RelatedList,
+  RelatedListPage,
+  RelatedListsResponse,
+} from '@novacrm/shared';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
+import { historyPath, recordApiPath } from './record-extras';
 import { apiGet, ServerApiError } from './server-api';
 
 /*
@@ -58,3 +69,63 @@ export const loadRecord = cache(
       [400, 404],
     ),
 );
+
+/** The related lists of a record, each with the describe of its child object. */
+export async function loadRelatedLists(
+  apiName: string,
+  id: string,
+  locale: string,
+): Promise<{ list: RelatedList; describe: RecordObjectDescribe }[]> {
+  const { relatedLists } = await orNotFound(() =>
+    apiGet<RelatedListsResponse>(
+      `${recordApiPath(apiName, id)}/related?locale=${encodeURIComponent(locale)}`,
+      locale,
+    ),
+  );
+  return Promise.all(
+    relatedLists.map(async (list) => ({
+      list,
+      describe: await loadDescribe(list.objectApiName, locale),
+    })),
+  );
+}
+
+/** One page of 「すべて表示」; null when the API refuses the list parameters (like loadRecordList). */
+export async function loadRelatedListPage(
+  parent: { objectApiName: string; id: string },
+  child: { objectApiName: string; fieldApiName: string },
+  query: string,
+  locale: string,
+): Promise<RelatedListPage | null> {
+  const path = [child.objectApiName, child.fieldApiName].map(encodeURIComponent).join('/');
+  try {
+    return await orNotFound(() =>
+      apiGet<RelatedListPage>(
+        `${recordApiPath(parent.objectApiName, parent.id)}/related/${path}?${query}`,
+        locale,
+      ),
+    );
+  } catch (error) {
+    if (error instanceof ServerApiError && error.status === 400) return null;
+    throw error;
+  }
+}
+
+/** null when the feature is off for the object (404), so the page just hides the section. */
+async function orOff<T>(load: () => Promise<T>): Promise<T | null> {
+  try {
+    return await load();
+  } catch (error) {
+    if (error instanceof ServerApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
+export const loadHistory = (apiName: string, id: string, locale: string) =>
+  orOff(() => apiGet<RecordHistoryResponse>(historyPath(apiName, id, locale), locale));
+
+export const loadNotes = (apiName: string, id: string, locale: string) =>
+  orOff(() => apiGet<NoteListResponse>(`${recordApiPath(apiName, id)}/notes`, locale));
+
+export const loadAttachments = (apiName: string, id: string, locale: string) =>
+  orOff(() => apiGet<AttachmentListResponse>(`${recordApiPath(apiName, id)}/attachments`, locale));

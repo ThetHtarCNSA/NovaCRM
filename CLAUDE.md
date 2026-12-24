@@ -319,8 +319,7 @@ Its `reservedWidth` keeps room at the right end for the 6-A ✏️ (edit tabs) b
      (`lib/rich-text.ts`, same allow-list as the API; links get target="_blank" and
      rel="noopener noreferrer"; only http/https/mailto). A delete on the record page goes back to the
      list with a one-time message (`lib/flash-message.ts`, sessionStorage). Related lists, field
-     history, notes and activity are stubs hidden by `SHOW_UNBUILT_SECTIONS`
-     (`components/records/detail/unbuilt-sections.tsx`).
+     history and notes: see M5-E.
    - Note (from M3-B): every API error has one shape,
      `{ code, message: { ja, en }, details }` (`ApiErrorBody` in `packages/shared`); invalid
      inputs are in `details.fields`. Keep it for the records API.
@@ -338,7 +337,7 @@ Its `reservedWidth` keeps room at the right end for the 6-A ✏️ (edit tabs) b
    - Note (from M5-A): `GET /records/:object/:id/related` (count + newest 5, `RELATED_LIST_PREVIEW_SIZE`)
      and `GET .../related/:childObject/:childField` (View All, list query params). A list is hidden when
      the child object is not readable or its relationship field is hidden by FLS. Types:
-     `packages/shared/src/relationships.ts`. The related list **UI** is still to build (record page stubs).
+     `packages/shared/src/relationships.ts`. Its UI is M5-E.
    - Note (from M5-A): master-detail access follows the master (`PermissionService.masterAccess`, used by
      every records endpoint and the tabs): read on the master to read details; to create / edit / delete
      details, read (`sharing = read_only`) or edit (`read_write`) on the master, up the chain.
@@ -419,8 +418,18 @@ Its `reservedWidth` keeps room at the right end for the 6-A ✏️ (edit tabs) b
      `attachment` + `nosniff`. Files are deleted after the commit; files of soft-deleted records stay.
    - Note (from M5-D): the JSON body limit is 1 MB (`configureApp()` in `app.setup.ts`, used by `main.ts` and
      the DB tests).
-   - TODO **M5-E**: record page UI for related lists, field history and notes / attachments (replace the
-     stubs in `unbuilt-sections.tsx`), with e2e tests of the main flow.
+   - Note (from M5-E): the record page order is details → system → related lists → メモ & 添付ファイル → 項目履歴
+     (`components/records/detail/`: `related-list-card.tsx`, `notes-attachments-section.tsx`,
+     `history-section.tsx`; logic in `lib/record-detail.ts` and `lib/record-extras.ts`). Activity is M6.
+     「すべて表示」 is `/o/<object>/<id>/related/<child>/<field>`: the list view (`RecordListView`) with its
+     `related` prop. `RecordCell` is the cell of every record table. 「+ 新規」 opens `RecordFormDialog` with
+     `parent` (also sent when the field is not on the layout, `withParent()`) and is hidden when the
+     relationship field is read-only by FLS (`canCreateRelated()`). Changes call `router.refresh()`, so
+     roll-ups follow without a reload; notes / files keep client state instead (a late upload must not reset
+     an open edit form). `experimental.proxyClientMaxBodySize` in `next.config.ts` must stay above
+     `ATTACHMENT_LIMITS.maxBytes`. Standard lookups (`Contact.Account`) are always `clear`: their settings
+     cannot be edited, so tests use a custom lookup for `restrict`.
+   - Backlog (from M5-E): editing a note in the UI (the API has PATCH).
    - Backlog (from M5-D, not scheduled yet):
      (a) **virus scan** of attachments (when S3 is used);
      (b) **storage quota** per tenant;

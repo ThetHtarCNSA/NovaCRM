@@ -3,9 +3,15 @@ import { cn } from '@/lib/utils';
 export type Status = { kind: 'success' | 'error'; text: string };
 
 /** Result of the last action, announced to screen readers. */
-export function StatusMessage({ status }: { status: Status | null }) {
+export function StatusMessage({
+  status,
+  testId = 'setup-status',
+}: {
+  status: Status | null;
+  testId?: string;
+}) {
   return (
-    <div aria-live="polite" role="status" data-testid="setup-status" className="empty:-mb-4">
+    <div aria-live="polite" role="status" data-testid={testId} className="empty:-mb-4">
       {status && (
         <p
           className={cn(
