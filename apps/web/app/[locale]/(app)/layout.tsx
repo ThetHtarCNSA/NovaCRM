@@ -32,8 +32,8 @@ export default async function AppLayout({ children, params }: Props) {
 
   return (
     <div className="flex min-h-screen flex-col">
-      <AppHeader user={me.user} />
-      <AppNav isAdmin={me.profile.isAdmin} tabs={tabs} />
+      <AppHeader user={me.user} isAdmin={me.profile.isAdmin} />
+      <AppNav tabs={tabs} />
       <main className="flex-1">{children}</main>
     </div>
   );

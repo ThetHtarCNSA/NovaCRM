@@ -14,6 +14,11 @@ const withNextIntl = createNextIntlPlugin('./i18n/request.ts');
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  /**
+   * The E2E web server (Playwright, port 3100) builds into its own folder,
+   * so it can run while `npm run dev` uses `.next` (see playwright.config.ts).
+   */
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   transpilePackages: ['@novacrm/shared'],
   /**
    * Browser → /api/* → API. Same-origin requests keep the session cookie

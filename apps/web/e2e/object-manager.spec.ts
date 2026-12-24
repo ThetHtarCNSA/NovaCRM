@@ -1,4 +1,5 @@
-import { expect, type Page, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './support/fixtures';
 
 // Seeded by `npm run db:seed` (local/CI only).
 /** The first visit of a page can be slow while `next dev` compiles it. */
@@ -33,11 +34,16 @@ async function layoutOrder(page: Page): Promise<string[]> {
 }
 
 test.describe('Setup > オブジェクトマネージャー (admin)', () => {
-  test('create an object, edit it, reorder its page layout, delete it', async ({ page }) => {
+  test('create an object, edit it, reorder its page layout, delete it', async ({
+    page,
+    cleanup,
+  }) => {
     const stamp = Date.now().toString(36);
     const labelJa = `E2E案件${stamp}`;
     const labelEn = `E2E Deal ${stamp}`;
     const apiName = `E2E_Deal_${stamp}__c`;
+    // The test deletes it in the UI at the end; this covers a failure before that.
+    cleanup.object(apiName);
 
     await logIn(page, ADMIN, '/setup/objects');
     await expect(page).toHaveURL(/\/ja\/setup\/objects$/, NAVIGATION);
@@ -232,6 +238,7 @@ test.describe('Setup > オブジェクトマネージャー (admin)', () => {
 
   test('a standard object (取引先): only labels, description and help can be edited', async ({
     page,
+    cleanup,
   }) => {
     const note = `E2E ${Date.now().toString(36)}`;
     await logIn(page, ADMIN, '/setup/objects/Account');
@@ -256,16 +263,12 @@ test.describe('Setup > オブジェクトマネージャー (admin)', () => {
     await expect(page.getByRole('radio', { name: 'リリース済み' })).toBeDisabled();
 
     const original = await input(page, '説明').inputValue();
+    // Restore the seed value after the test (also when it fails).
+    cleanup.restore('/metadata/objects/Account', { description: original || null });
     await input(page, '説明').fill(note);
     await page.getByRole('button', { name: '保存' }).click();
     await expect(page).toHaveURL(/\/Account\?status=saved$/, NAVIGATION);
     await expect(page.getByTestId('detail-description')).toContainText(note);
-
-    // Restore the seed value.
-    await page.goto('/ja/setup/objects/Account/edit');
-    await input(page, '説明').fill(original);
-    await page.getByRole('button', { name: '保存' }).click();
-    await expect(page).toHaveURL(/\/Account\?status=saved$/, NAVIGATION);
   });
 });
 

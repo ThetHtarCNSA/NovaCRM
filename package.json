@@ -19,11 +19,13 @@
     "test": "npm run build -w @novacrm/shared && npm run test --workspaces --if-present",
     "test:db": "npm run test:db -w @novacrm/api",
     "test:perf": "npm run test:perf -w @novacrm/api",
-    "test:e2e": "npm run test:e2e -w @novacrm/web",
+    "test:e2e": "npm run build -w @novacrm/shared && npm run test:e2e -w @novacrm/web",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "db:migrate": "npm run db:migrate -w @novacrm/api",
     "db:seed": "npm run db:seed -w @novacrm/api",
+    "db:e2e:reset": "npm run db:e2e:reset -w @novacrm/api",
+    "dev:cleanup-e2e": "npm run dev:cleanup-e2e -w @novacrm/api --",
     "prepare": "husky"
   },
   "devDependencies": {

@@ -39,10 +39,9 @@ test.describe('protected pages', () => {
   test('a forged session cookie is rejected by the server-side check', async ({
     page,
     context,
+    baseURL,
   }) => {
-    await context.addCookies([
-      { name: SESSION_COOKIE, value: 'forged-token', url: 'http://localhost:3000' },
-    ]);
+    await context.addCookies([{ name: SESSION_COOKIE, value: 'forged-token', url: baseURL! }]);
     await page.goto('/ja/home');
     await expect(page).toHaveURL(/\/ja\/login$/);
   });

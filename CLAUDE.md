@@ -154,8 +154,22 @@ npm run dev                 # api on http://localhost:4000, web on http://localh
 npm test                    # unit tests
 npm run test:db             # API + PostgreSQL tests (Redis too)
 npm run test:perf           # performance checks (roll-ups with 1,000 details; limits x3 on CI)
+npm run test:e2e            # Playwright: resets the E2E database first (see below)
+npm run db:e2e:reset        # drop + create + migrate + seed the E2E database only
+npm run dev:cleanup-e2e     # dry run: lists E2E leftovers in the dev database; add -- --delete to delete
 ```
 Demo login after seeding: `admin@example.co.jp` / `demo1234` (local only).
+
+**E2E isolation.** Playwright never uses the development database or servers. It uses its own
+database (`DATABASE_URL_E2E`, default `novacrm_e2e`), Redis database 1 (`REDIS_URL_E2E`), job
+prefix `novacrm-e2e`, an API on :4100 (built into `apps/api/dist-e2e`) and a web server on :3100
+(build folder `apps/web/.next-e2e`), so `npm run dev` can keep running. `db:e2e:reset` refuses
+unless the database name ends with `_e2e` and the host is localhost / 127.0.0.1
+(`apps/api/src/config/e2e-env.ts`). Specs import `test` from `e2e/support/fixtures.ts` and register
+what they create with the `cleanup` fixture (deleted after each test, also on failure); tabs may be
+in the 「さらに表示」 menu, so use `openTab()` / `findTab()` / `expectNoTab()` from `e2e/support/nav.ts`.
+Name E2E objects and fields `E2E_…` (what `dev:cleanup-e2e` looks for).
+`apps/web/next-env.d.ts` is generated (`npm run typecheck` runs `next typegen`), not committed.
 
 ## 10. Working rules for Claude Code
 
@@ -176,6 +190,10 @@ Demo login after seeding: `admin@example.co.jp` / `demo1234` (local only).
 Design canvas with the clickable prototype ("A · Clickable prototype (JA/EN)"): https://claude.ai/artifact/6QqdnAnSrCcWT13M7rEj8S
 Style: "Enterprise Classic" (Salesforce Lightning-like), primary color `#0B5CAB`, fonts Inter + Noto Sans JP.
 Screens: Login · Home dashboard · List (table + Kanban for Opportunity) · Record detail (highlights, stage path, related lists, field history, notes, activity) · Create/Edit modal · Reports (group-by summary) · Setup: Object Manager (Details / Fields & Relationships / Page Layout), New Custom Object, New Custom Field wizard, Field detail, Users, Roles & Permissions · Header: global search, JA/EN switch, "view as profile".
+Built: Setup is in the header's ⚙ menu (admins only, `components/setup-menu.tsx`), not a tab. The main
+tabs stay on one line: `fitNavTabs()` (`apps/web/lib/nav-overflow.ts`) decides which fit, the rest go
+into 「さらに表示」; the current page's tab is always in the bar; phones show ホーム + 「さらに表示」.
+Its `reservedWidth` keeps room at the right end for the 6-A ✏️ (edit tabs) button.
 
 ## 12. Build order (milestones)
 
