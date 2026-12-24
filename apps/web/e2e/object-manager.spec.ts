@@ -25,6 +25,10 @@ const input = (page: Page, name: string) =>
     .or(page.getByRole('combobox', { name, exact: true }));
 
 /** The names of the page layout rows, top to bottom. */
+/** Every object has them, after its own fields. */
+const AUDIT_FIELDS = ['CreatedById', 'CreatedDate', 'LastModifiedById', 'LastModifiedDate'];
+const SYSTEM_FIELDS = ['OwnerId', ...AUDIT_FIELDS];
+
 async function layoutOrder(page: Page): Promise<string[]> {
   const ids = await page
     .getByTestId('layout-rows')
@@ -171,7 +175,7 @@ test.describe('Setup > オブジェクトマネージャー (admin)', () => {
       'aria-selected',
       'true',
     );
-    expect(await layoutOrder(page)).toEqual(['Name', 'Alpha__c', 'Beta__c']);
+    expect(await layoutOrder(page)).toEqual(['Name', 'Alpha__c', 'Beta__c', ...SYSTEM_FIELDS]);
     // The record name always stays on the layout.
     await expect(page.getByRole('checkbox', { name: '名前 を表示' })).toBeDisabled();
     await expect(page.getByRole('button', { name: '名前 を上へ移動' })).toBeDisabled();
@@ -180,7 +184,7 @@ test.describe('Setup > オブジェクトマネージャー (admin)', () => {
 
     await page.getByRole('button', { name: 'ベータ を上へ移動' }).click();
     await page.getByRole('checkbox', { name: 'アルファ を表示' }).click();
-    expect(await layoutOrder(page)).toEqual(['Name', 'Beta__c', 'Alpha__c']);
+    expect(await layoutOrder(page)).toEqual(['Name', 'Beta__c', 'Alpha__c', ...SYSTEM_FIELDS]);
     await expect(page.getByText('保存されていない変更があります')).toBeVisible();
 
     // Unsaved changes: switching tabs or leaving asks first (cancel = stay).
@@ -196,25 +200,44 @@ test.describe('Setup > オブジェクトマネージャー (admin)', () => {
     page.once('dialog', (dialog) => void dialog.dismiss());
     await page.getByRole('link', { name: '← オブジェクトマネージャー' }).click();
     await expect(page).toHaveURL(new RegExp(`/${apiName}\\?tab=layout$`));
-    expect(await layoutOrder(page)).toEqual(['Name', 'Beta__c', 'Alpha__c']);
+    expect(await layoutOrder(page)).toEqual(['Name', 'Beta__c', 'Alpha__c', ...SYSTEM_FIELDS]);
 
     await save.click();
     await expect(page.getByTestId('setup-status')).toHaveText('ページレイアウトを保存しました');
     await expect(save).toBeDisabled();
 
     await page.reload();
-    expect(await layoutOrder(page)).toEqual(['Name', 'Beta__c', 'Alpha__c']);
+    // Shown fields first, then the hidden ones.
+    expect(await layoutOrder(page)).toEqual([
+      'Name',
+      'Beta__c',
+      'OwnerId',
+      'Alpha__c',
+      ...AUDIT_FIELDS,
+    ]);
     await expect(page.getByRole('checkbox', { name: 'ベータ を表示' })).toBeChecked();
     await expect(page.getByRole('checkbox', { name: 'アルファ を表示' })).not.toBeChecked();
 
     // Discarding (OK) switches the tab and throws the change away.
     await page.getByRole('button', { name: 'ベータ を上へ移動' }).click();
-    expect(await layoutOrder(page)).toEqual(['Beta__c', 'Name', 'Alpha__c']);
+    expect(await layoutOrder(page)).toEqual([
+      'Beta__c',
+      'Name',
+      'OwnerId',
+      'Alpha__c',
+      ...AUDIT_FIELDS,
+    ]);
     page.once('dialog', (dialog) => void dialog.accept());
     await page.getByRole('tab', { name: '項目とリレーション' }).click();
     await expect(page.getByTestId('field-row-Beta__c')).toContainText('テキスト');
     await page.getByRole('tab', { name: 'ページレイアウト' }).click();
-    expect(await layoutOrder(page)).toEqual(['Name', 'Beta__c', 'Alpha__c']);
+    expect(await layoutOrder(page)).toEqual([
+      'Name',
+      'Beta__c',
+      'OwnerId',
+      'Alpha__c',
+      ...AUDIT_FIELDS,
+    ]);
 
     // --- Delete (type the label to confirm) -------------------------------------------
     await page.getByRole('tab', { name: '詳細' }).click();

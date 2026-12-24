@@ -62,7 +62,7 @@ docker-compose.yml  postgres + redis for local development
 
 ### 5.2 Metadata tables
 - `object_definitions` — api_name (custom ends in `__c`), label_ja, label_en, plural_ja, plural_en, description, is_custom, record_name_label_ja/en, record_name_type (`text` | `auto_number`), auto_number_format, auto_number_next, allow_reports, allow_activities, track_field_history, allow_chatter, allow_sharing, allow_bulk_api, allow_streaming_api, deployment_status (`in_development` | `deployed`), allow_search, notes_and_attachments, has_tab, help_type, help_url, color.
-- `field_definitions` — object_id, api_name (custom ends in `__c`), label_ja, label_en, type, is_custom, required, unique, case_sensitive, external_id, default_value, length, decimal_places, visible_lines, description, help_text, track_history, sort_order, in_layout, is_name_field, and a `config jsonb` for type-specific settings (see §6).
+- `field_definitions` — object_id, api_name (custom ends in `__c`), label_ja, label_en, type, is_custom, required, unique, case_sensitive, external_id, default_value, length, decimal_places, visible_lines, description, help_text, track_history, sort_order, in_layout, is_name_field, system_column (§12 6-B), and a `config jsonb` for type-specific settings (see §6).
   Every object has exactly one record-name field (`is_name_field`, api_name `Name`, maps to `records.name`); the database refuses to delete it, unflag it or remove it from a page layout (deleting the whole object still cascades).
   `is_custom` is checked with `right(api_name, 3) = '__c'` — never `LIKE '%__c'` (`_` is a wildcard).
 - `picklist_values`, `page_layouts` (+ `page_layout_items`), `profiles`, `object_permissions` (read/create/edit/delete), `field_permissions` (visible/read_only), `users`, `roles`.
@@ -214,7 +214,7 @@ Its `reservedWidth` keeps room at the right end for the ✏️ button (personal 
    - Note (from M3-A): decide here how **Owner, CreatedBy and LastModifiedBy** appear as
      **system fields** (backed by `records.owner_id`, `created_by`, `updated_by` and their
      timestamps; shown in layouts, list views, reports and FLS like other fields, but not
-     editable by admins). They are intentionally not in `field_definitions` yet.
+     editable by admins). Done in 6-B: see the notes there.
    - TODO (from M3-B): **deleting an object that has records** — the Object Manager UI must
      ask the admin to type the object's name to confirm (like Salesforce), and the API must
      decide what happens to its `records` (cascade or refuse). `DELETE /metadata/objects/:apiName`
@@ -308,7 +308,7 @@ Its `reservedWidth` keeps room at the right end for the ✏️ button (personal 
      records. Rich text uses TipTap (`@tiptap/react`, `pm`, `starter-kit`, `extension-link`);
      the API still sanitises the HTML. Japanese IME: an e2e test drives a composition through
      the Chromium DevTools protocol; the real-IME check is `docs/manual-tests/record-form-ime.md`.
-     Owner is not in the form yet (system fields, see the M3-A note).
+     The owner is shown read-only in the form (6-B).
    - Note (from M4-E): the record page is `app/[locale]/(app)/o/[objectApiName]/[recordId]/page.tsx`
      with components in `components/records/detail/`; logic without React is in
      `apps/web/lib/record-detail.ts` (highlights = first 4 non-name layout fields, `isCustomField()`
@@ -386,8 +386,7 @@ Its `reservedWidth` keeps room at the right end for the ✏️ button (personal 
      `FIELD_IN_USE` / `OBJECT_IN_USE` (`crossObjectFormulas()`, reference type `formula`).
      Insert Field picker: `GET /metadata/formula/fields/:objectApiName` (steps into lookups).
    - Backlog (from M5-C, not scheduled in a milestone yet unless noted):
-     (a) **Owner / CreatedBy / LastModifiedBy as standard User lookups** (M6), so formulas can use
-         `Owner.Name` (today only custom lookups like `Owner__c` → `Owner__r` work);
+     (a) **Done in 6-B:** Owner / CreatedBy / LastModifiedBy as standard User lookups (`Owner.Name`);
      (b) a **decimal library** so formulas compute with 18-digit precision (the evaluator uses JS
          numbers today: exact to about 15 significant digits); adding it is a new dependency (ask);
      (c) numeric **formula fields as roll-up sources** (see the M5-B TODO);
@@ -469,5 +468,27 @@ Its `reservedWidth` keeps room at the right end for the ✏️ button (personal 
    - Note (from 6-A): web: `components/navigation/` (`NavItemsEditor` with @dnd-kit, shared by the ✏️ dialog and
      `/setup/navigation`), logic in `lib/navigation-edit.ts`. e2e tests that personalize must create their
      own user (never the seeded ones).
+   - **6-B System fields** (migration `0014`): every object has OwnerId, CreatedById, CreatedDate,
+     LastModifiedById, LastModifiedDate (`SYSTEM_FIELDS` in `packages/shared/src/system-fields.ts`).
+   - Note (from 6-B): they are `field_definitions` rows with **`system_column`** = the `records` column that
+     holds the value; never written to `records.data` (read any field with `storedValue()`). New objects
+     get them from `provisionSystemFields()`. The database refuses to delete them. The four audit fields are
+     read-only for everyone (`isComputedField()`), cannot be tracked, and are not on default layouts.
+   - Note (from 6-B): their lookups have `config.related_object = 'User'` and **no `related_object_id`**: User is a
+     virtual object (no `object_definitions` row, `relatedObject` is null in the describe). Formulas read
+     only `USER_FORMULA_FIELDS` (Name, Email): `Owner.Name`, `CreatedBy.Email`, `Account.Owner.Name`
+     (`relationshipNameOf()` drops a standard field's final `Id`).
+   - Note (from 6-B): the owner changes with `ownerId` or `data.OwnerId` (object edit permission + FLS; an active user of
+     the tenant). The UI changes it only with 「所有者の変更」 (`change-owner-dialog.tsx`), never in the form.
+     `owner` / `createdBy` / … of `RecordDetail` are null when FLS hides the field. A deactivated owner stays
+     and is shown with 「(無効)」 / "(Inactive)" (`userRefDisplay()`).
+   - Note (from 6-B): **a master-detail detail always has its master's owner** (`record-owner.ts`; with two masters, the
+     oldest master-detail field). Synced on create, reparenting, a master's owner change (recursive, details
+     locked `FOR UPDATE`) and deletion of the first master-detail field; `updated_at` of the details does not
+     change. OwnerId is read-only there (`describe.ownerFollowsMaster`), 409 `RECORD_OWNER_FOLLOWS_MASTER`.
+     `insertRecords()` does not do this (the caller gives the owner). Undelete must sync the owners again.
+   - Note (from 6-B): `GET /users/lookup` (every signed-in user) returns only `{ id, name, secondary }` of active users
+     (secondary = role, else the email's local part). Never add account data; `GET /users` stays admin-only.
+   - Backlog (from 6-B): **change the owner of many records at once** in the list view (consider in 6-E).
 7. Japanese/English polish, e2e tests, demo deploy (Render + Neon + Vercel).
 8. Production on AWS Tokyo (ap-northeast-1) — later, after approval.

@@ -1,10 +1,12 @@
 'use client';
 
 import {
+  canTrackHistory,
   FIELD_TYPES,
   type FieldDetail,
   type ObjectDetail,
   type ObjectSummary,
+  USER_OBJECT,
 } from '@novacrm/shared';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -250,6 +252,10 @@ function detailRows(
       break;
     case 'lookup':
     case 'master_detail':
+      if (field.systemColumn) {
+        add('relatedTo', tw('relatedTo'), localizedLabel(USER_OBJECT, locale));
+        break;
+      }
       add('relatedTo', tw('relatedTo'), objectName(c.related_object_id));
       add('relatedListLabelJa', tw('relatedListLabelJa'), text(c.related_list_label_ja));
       add('relatedListLabelEn', tw('relatedListLabelEn'), text(c.related_list_label_en));
@@ -308,7 +314,8 @@ function detailRows(
     default:
       break;
   }
-  if (!def.readOnly) add('trackHistory', tw('trackHistory'), yesNo(field.trackHistory));
+  if (canTrackHistory(field.type, field.systemColumn))
+    add('trackHistory', tw('trackHistory'), yesNo(field.trackHistory));
   add('inLayout', t('inLayout'), yesNo(field.inLayout));
   return rows;
 }

@@ -9,6 +9,7 @@ import { FIELD_META_LIMITS } from './fields';
 import type { EvaluateFormulaResult } from './formula/evaluator';
 import { formulaDecimalPlaces, type FormulaReturnType, isNumericReturnType } from './formula/types';
 import type { ObjectPermissionFlags } from './permissions';
+import type { SystemColumn } from './system-fields';
 
 /**
  * Record values (Milestone 4-B): validation and normalisation of one field
@@ -575,6 +576,15 @@ export function formatUserName(
     : `${user.firstName} ${user.lastName}`;
 }
 
+/** Shown after the name of a deactivated user. */
+const INACTIVE_USER_MARK = { ja: '(無効)', en: '(Inactive)' } as const;
+
+/** A user reference as people see it: 「山田 太郎 (無効)」 when the user was deactivated. */
+export function userRefDisplay(ref: RecordUserRef, locale: string): string {
+  if (ref.isActive) return ref.name;
+  return `${ref.name} ${INACTIVE_USER_MARK[locale === 'en' ? 'en' : 'ja']}`;
+}
+
 // --- list: sort and filter ------------------------------------------------------------------
 
 /** Field types a list can be sorted by. */
@@ -663,7 +673,10 @@ export const RECORD_LIST_LIMITS = {
 export const recordWriteSchema = z.strictObject({
   /** Field values keyed by field api_name (the record name is `Name`). Null clears a value. */
   data: z.record(z.string(), z.unknown()).default({}),
-  /** Owner (an active user of the tenant); the caller by default. */
+  /**
+   * Owner (an active user of the tenant); the caller by default. Same as
+   * `data.OwnerId`. Refused (409) on detail records: they have their master's owner.
+   */
   ownerId: z.uuid().optional(),
 });
 export type RecordWriteInput = z.output<typeof recordWriteSchema>;
@@ -713,17 +726,20 @@ export function formulaResultValue(
 export interface RecordUserRef {
   id: string;
   name: string;
+  /** false when the user was deactivated (shown with userRefDisplay()). */
+  isActive: boolean;
 }
 
 export interface RecordDetail {
   id: string;
   objectApiName: string;
   name: string;
-  owner: RecordUserRef;
-  createdBy: RecordUserRef;
-  createdAt: string;
-  updatedBy: RecordUserRef;
-  updatedAt: string;
+  /** The system fields; null when field-level security hides the field (OwnerId, CreatedById, …). */
+  owner: RecordUserRef | null;
+  createdBy: RecordUserRef | null;
+  createdAt: string | null;
+  updatedBy: RecordUserRef | null;
+  updatedAt: string | null;
   /** Every field the caller's profile may see, keyed by api_name. */
   fields: Record<string, RecordFieldValue>;
 }
@@ -769,7 +785,10 @@ export interface RecordDescribeField extends RecordFieldMeta {
   layoutOrder: number | null;
   /** Whether `?sort=<apiName>` is accepted. */
   sortable: boolean;
+  /** Null for the user lookups of system fields too (users have no record page). */
   relatedObject: RecordRelatedObject | null;
+  /** System fields only (OwnerId, CreatedById, …). */
+  systemColumn?: SystemColumn;
 }
 
 /** Response of GET /records/:object/describe. */
@@ -787,6 +806,11 @@ export interface RecordObjectDescribe {
   trackFieldHistory: boolean;
   /** Notes & Attachments: GET …/notes and …/attachments are available. */
   notesAndAttachments: boolean;
+  /**
+   * Detail object of a master-detail relationship: the owner is always the
+   * (first) master's owner and cannot be changed on the record.
+   */
+  ownerFollowsMaster: boolean;
   /** The caller's object permissions. */
   permissions: ObjectPermissionFlags;
   /** Visible fields: those on the page layout in layout order, then the others in field order. */

@@ -7,6 +7,9 @@ import {
   type ObjectPermissionFlags,
   parseFieldConfig,
   splitFieldSettings,
+  SYSTEM_FIELDS,
+  type SystemColumn,
+  USER_OBJECT,
 } from '@novacrm/shared';
 import type { Kysely, Transaction } from 'kysely';
 import type { Database } from '../../database/database';
@@ -204,21 +207,22 @@ export async function provisionTenant(
   await grantDefaultObjectPermissions(trx, tenantId, [...objectIds.values()]);
 
   const fieldIds = new Map<string, Map<string, string>>();
+  const systemFieldIds: string[] = [];
   for (const o of STANDARD_OBJECTS) {
     const objectId = objectIds.get(o.api_name)!;
     const fields = await provisionStandardFields(trx, tenantId, objectId, o.api_name, objectIds);
     fieldIds.set(o.api_name, fields);
+    systemFieldIds.push(...(await provisionSystemFields(trx, tenantId, objectId)));
     await ensureDefaultLayout(trx, tenantId, objectId, {
       api_name: `${o.api_name}_Layout`,
       label_ja: `${o.label_ja}レイアウト`,
       label_en: `${o.label_en} Layout`,
     });
   }
-  await grantDefaultFieldPermissions(
-    trx,
-    tenantId,
-    [...fieldIds.values()].flatMap((m) => [...m.values()]),
-  );
+  await grantDefaultFieldPermissions(trx, tenantId, [
+    ...[...fieldIds.values()].flatMap((m) => [...m.values()]),
+    ...systemFieldIds,
+  ]);
   return { profileIds, objectIds, fieldIds };
 }
 
@@ -249,6 +253,48 @@ async function provisionStandardFields(
     ids.set(spec.api_name, row);
   }
   return new Map(specs.map((s) => [s.api_name, ids.get(s.api_name)!]));
+}
+
+/** sort_order of the first system field: always after the object's other fields. */
+export const SYSTEM_FIELD_SORT_ORDER = 100_000;
+
+/**
+ * Inserts the system fields (OwnerId, CreatedById, …) the object does not
+ * have yet and returns the ids of all of them. Call it for every new object,
+ * before ensureDefaultLayout() and grantDefaultFieldPermissions().
+ */
+export async function provisionSystemFields(
+  trx: Transaction<Database>,
+  tenantId: string,
+  objectId: string,
+): Promise<string[]> {
+  await trx
+    .insertInto('field_definitions')
+    .values(
+      SYSTEM_FIELDS.map((f, i) => ({
+        tenant_id: tenantId,
+        object_id: objectId,
+        api_name: f.apiName,
+        label_ja: f.labelJa,
+        label_en: f.labelEn,
+        type: f.type,
+        is_custom: false,
+        system_column: f.column,
+        sort_order: SYSTEM_FIELD_SORT_ORDER + (i + 1) * 10,
+        in_layout: f.inLayout,
+        config: JSON.stringify(f.type === 'lookup' ? { related_object: USER_OBJECT.apiName } : {}),
+      })),
+    )
+    .onConflict((oc) => oc.columns(['tenant_id', 'object_id', 'api_name']).doNothing())
+    .execute();
+  const rows = await trx
+    .selectFrom('field_definitions')
+    .select('id')
+    .where('tenant_id', '=', tenantId)
+    .where('object_id', '=', objectId)
+    .where('system_column', 'is not', null)
+    .execute();
+  return rows.map((r) => r.id);
 }
 
 /** Validated with the shared field-type registry, like any admin-made field. */
@@ -384,16 +430,18 @@ export interface FieldPermissionFlags {
  * (a new tenant, and later every new custom field):
  * admin profiles and Standard User: visible + editable · Read Only: visible +
  * read-only · any other (admin-made) profile: hidden.
- * Computed types (auto number, formula, roll-up) are read-only for everyone.
+ * Computed types (auto number, formula, roll-up) and audit system fields are
+ * read-only for everyone.
  */
 export function defaultFieldPermission(
   profile: { api_name: string; is_admin: boolean },
-  field: { type: FieldTypeKey },
+  field: { type: FieldTypeKey; system_column?: SystemColumn | null },
 ): FieldPermissionFlags {
   // One rule for the API and the wizard (packages/shared).
   const flags = defaultFieldPermissionFor(
     { apiName: profile.api_name, isAdmin: profile.is_admin },
     field.type,
+    field.system_column,
   );
   return { visible: flags.visible, read_only: flags.readOnly };
 }
@@ -416,7 +464,7 @@ export async function grantDefaultFieldPermissions(
       .execute(),
     trx
       .selectFrom('field_definitions')
-      .select(['id', 'type'])
+      .select(['id', 'type', 'system_column'])
       .where('tenant_id', '=', tenantId)
       .where('id', 'in', fieldIds)
       .execute(),

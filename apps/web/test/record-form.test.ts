@@ -71,6 +71,25 @@ describe('formFields', () => {
     ];
     expect(formFields({ fields }).map((f) => f.apiName)).toEqual(['N', 'A', 'B']);
   });
+
+  it('shows the owner (never editable, never sent), not the audit fields', () => {
+    const fields = formFields({
+      fields: [
+        field('Name', 'text', { isNameField: true }),
+        field('OwnerId', 'lookup', { systemColumn: 'owner_id' }),
+        field('CreatedById', 'lookup', { systemColumn: 'created_by' }),
+        field('LastModifiedDate', 'datetime', { systemColumn: 'updated_at' }),
+      ],
+    });
+    expect(fields.map((f) => f.apiName)).toEqual(['Name', 'OwnerId']);
+    const start = newRecordStart(fields, null, { id: 'u1', name: '山田 太郎' });
+    expect(start.values.OwnerId).toEqual({ id: 'u1', name: '山田 太郎' });
+    expect(isEditable(fields[1]!, textDescribe)).toBe(false);
+    const values = { ...start.values, Name: 'x' };
+    expect(
+      buildRecordData({ describe: textDescribe, fields, mode: 'create', start, values }),
+    ).toEqual({ Name: 'x' });
+  });
 });
 
 describe('normalizeNumberInput', () => {

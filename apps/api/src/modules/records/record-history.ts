@@ -8,6 +8,7 @@ import {
 import type { Transaction } from 'kysely';
 import type { Database } from '../../database/database';
 import type { RecordField } from './record-fields';
+import { loadUserRefs } from './user-refs';
 
 type Trx = Transaction<Database>;
 
@@ -70,7 +71,7 @@ export async function writeFieldHistory(
   const changed = changes.filter(
     (c) =>
       c.field.trackHistory &&
-      canTrackHistory(c.field.type) &&
+      canTrackHistory(c.field.type, c.field.systemColumn) &&
       !isDeepStrictEqual(c.before ?? null, c.after ?? null) &&
       !sameValue(c),
   );
@@ -92,8 +93,18 @@ export async function writeFieldHistory(
     for (const r of rows) names.set(r.id, r.name);
   }
 
+  // Owner changes: the users' names.
+  const userIds = changed
+    .filter((c) => c.field.systemColumn)
+    .flatMap((c) => [c.before, c.after].filter((v): v is string => typeof v === 'string'));
+  const userJa = await loadUserRefs(trx, userIds, 'ja');
+  const userEn = await loadUserRefs(trx, userIds, 'en');
+
   const display = (field: RecordField, value: unknown): LocalizedText | null => {
     if (value === null || value === undefined) return null;
+    if (field.systemColumn) {
+      return { ja: userJa(String(value)).name, en: userEn(String(value)).name };
+    }
     if (field.relatedObjectId) {
       const name = names.get(String(value));
       return name === undefined ? null : { ja: name, en: name };

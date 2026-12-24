@@ -190,7 +190,14 @@ describe('POST /metadata/objects', () => {
       helpType: 'url',
       helpUrl: 'https://help.example.co.jp/invoice',
     });
-    expect(o.fields).toHaveLength(1);
+    expect(o.fields.map((f) => f.apiName)).toEqual([
+      'Name',
+      'OwnerId',
+      'CreatedById',
+      'CreatedDate',
+      'LastModifiedById',
+      'LastModifiedDate',
+    ]);
     expect(o.fields[0]).toMatchObject({
       apiName: 'Name',
       type: 'text',
@@ -203,7 +210,7 @@ describe('POST /metadata/objects', () => {
     });
     expect(o.layout).toMatchObject({
       apiName: `${name}_Layout`,
-      items: [{ fieldApiName: 'Name' }],
+      items: [{ fieldApiName: 'Name' }, { fieldApiName: 'OwnerId' }],
     });
 
     const objectPerms = await owner
@@ -427,8 +434,8 @@ describe('GET /metadata/objects', () => {
     const mine = await createObject(adminA);
     const res = await call<ObjectSummary[]>(api, '/metadata/objects', { token: adminA });
     const created = res.body.find((o) => o.apiName === mine.apiName);
-    // A new custom object has only its record-name field.
-    expect(created?.fieldCount).toBe(1);
+    // A new custom object has its record-name field and the 5 system fields.
+    expect(created?.fieldCount).toBe(6);
     for (const summary of res.body.filter((o) => !o.isCustom)) {
       const detail = await call<ObjectDetail>(api, objectPath(summary.apiName), { token: adminA });
       expect(summary.fieldCount).toBe(detail.body.fields.length);

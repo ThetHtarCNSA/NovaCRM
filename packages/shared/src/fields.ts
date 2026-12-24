@@ -8,6 +8,7 @@ import {
   safeParseFieldConfig,
 } from './field-types';
 import { type FieldSummary, normalizeObjectApiName, OBJECT_LIMITS } from './objects';
+import { isAuditColumn, type SystemColumn } from './system-fields';
 
 /*
  * Custom field metadata (Setup > Object Manager > Fields & Relationships,
@@ -145,18 +146,28 @@ export type FieldPermissionInput = z.output<typeof fieldPermissionsSchema>[numbe
  * (a new tenant, a new custom field), and what the wizard's step 3 starts with:
  * admin profiles and Standard User: visible + editable · Read Only: visible +
  * read-only · any other (admin-made) profile: hidden.
- * Computed types (auto number, formula, roll-up) are read-only for everyone.
+ * Computed types (auto number, formula, roll-up) and the audit system fields
+ * (CreatedById, …) are read-only for everyone.
  */
 export function defaultFieldPermissionFor(
   profile: { apiName: string; isAdmin: boolean },
   type: FieldTypeKey,
+  systemColumn: SystemColumn | null = null,
 ): { visible: boolean; readOnly: boolean } {
-  const computed = FIELD_TYPES[type].readOnly;
+  const computed = isComputedField(type, systemColumn);
   if (profile.isAdmin || profile.apiName === 'standard_user') {
     return { visible: true, readOnly: computed };
   }
   if (profile.apiName === 'read_only') return { visible: true, readOnly: true };
   return { visible: false, readOnly: false };
+}
+
+/** Nobody can enter a value: a computed type, or an audit system field. */
+export function isComputedField(
+  type: FieldTypeKey,
+  systemColumn: SystemColumn | null | undefined,
+): boolean {
+  return FIELD_TYPES[type].readOnly || isAuditColumn(systemColumn);
 }
 
 /**
@@ -168,8 +179,9 @@ export function changeFieldPermission(
   current: { visible: boolean; readOnly: boolean },
   change: { visible?: boolean; readOnly?: boolean },
   type: FieldTypeKey,
+  systemColumn: SystemColumn | null = null,
 ): { visible: boolean; readOnly: boolean } {
-  const computed = FIELD_TYPES[type].readOnly;
+  const computed = isComputedField(type, systemColumn);
   let visible = change.visible ?? current.visible;
   let readOnly = change.readOnly ?? current.readOnly;
   if (change.readOnly === true) visible = true;

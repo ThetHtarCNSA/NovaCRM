@@ -162,7 +162,7 @@ describe('CRUD on a standard object', () => {
     const opp = res.body;
     expect(opp.name).toBe('基幹システム刷新');
     expect(opp.objectApiName).toBe('Opportunity');
-    expect(opp.owner.id).toBe(A.admin.id);
+    expect(opp.owner!.id).toBe(A.admin.id);
     expect(opp.fields.Amount).toEqual({ value: '12000000', display: '¥12,000,000' });
     expect(opp.fields.Probability).toEqual({ value: '10', display: '10%' });
     expect(opp.fields.StageName).toEqual({ value: 'Proposal', display: '提案' });
@@ -179,7 +179,7 @@ describe('CRUD on a standard object', () => {
     expect(updated.body.fields.StageName?.display).toBe('成約');
     expect(updated.body.fields.Amount).toEqual({ value: null, display: null });
     expect((await storedData(opp.id)).data).not.toHaveProperty('Amount');
-    expect(new Date(updated.body.updatedAt) >= new Date(opp.updatedAt)).toBe(true);
+    expect(new Date(updated.body.updatedAt!) >= new Date(opp.updatedAt!)).toBe(true);
 
     const del = await call<RecordDeleteResult>(api, recPath('Opportunity', opp.id), {
       method: 'DELETE',
@@ -222,7 +222,7 @@ describe('CRUD on a standard object', () => {
       expect.objectContaining({ path: 'ownerId', code: 'FIELD_INVALID_REFERENCE' }),
     ]);
     const ok = await post('Account', { Name: 'x' }, adminA, { ownerId: A.standard.id });
-    expect(ok.body.owner.id).toBe(A.standard.id);
+    expect(ok.body.owner!.id).toBe(A.standard.id);
   });
 });
 

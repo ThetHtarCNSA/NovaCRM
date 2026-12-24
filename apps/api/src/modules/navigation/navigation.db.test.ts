@@ -230,6 +230,49 @@ describe('new and deleted objects', () => {
   });
 });
 
+describe('an object deleted while a navigation is being saved', () => {
+  /** Starts `save` while the delete of the object is not committed yet. */
+  async function saveDuringDelete<T>(o: ObjectDetail, save: () => Promise<T>): Promise<T> {
+    let saving!: Promise<T>;
+    await owner.transaction().execute(async (trx) => {
+      await trx.deleteFrom('object_definitions').where('id', '=', o.id).execute();
+      saving = save();
+      // Long enough for the save to reach the deleted object and wait for us.
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    });
+    return saving;
+  }
+
+  it('the save leaves it out instead of failing (personal and default)', async () => {
+    const mine = await createObject();
+    const tabs = (await nav(standardA)).tabs.map(({ apiName, hidden }) => ({ apiName, hidden }));
+    const saved = await saveDuringDelete(mine, () =>
+      call<Navigation>(api, '/navigation/tabs', {
+        method: 'PUT',
+        token: standardA,
+        body: { tabs },
+      }),
+    );
+    expect(saved.status).toBe(200);
+    expect(names(saved.body)).not.toContain(mine.apiName);
+
+    const shared = await createObject();
+    const before = await call<DefaultNavigation>(api, '/navigation/default', { token: adminA });
+    const savedDefault = await saveDuringDelete(shared, () =>
+      call<DefaultNavigation>(api, '/navigation/default', {
+        method: 'PUT',
+        token: adminA,
+        body: {
+          allowPersonalization: true,
+          tabs: before.body.tabs.map(({ apiName, hidden }) => ({ apiName, hidden })),
+        },
+      }),
+    );
+    expect(savedDefault.status).toBe(200);
+    expect(names(savedDefault.body)).not.toContain(shared.apiName);
+  });
+});
+
 describe('tenant default', () => {
   it('admins change it; only users who have not personalized follow', async () => {
     await save(adminA, [...visible('Contact', 'Account', 'Lead'), ...hidden('Opportunity')]);

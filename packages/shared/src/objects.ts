@@ -5,6 +5,7 @@ import {
   FIELD_LIMITS,
   type RollUpRecalcStatus,
 } from './field-types';
+import type { SystemColumn } from './system-fields';
 
 /*
  * Custom object metadata (Setup > Object Manager > New Custom Object),
@@ -424,6 +425,8 @@ export interface FieldSummary {
   picklistValues: PicklistValueSummary[];
   /** Roll-up summary fields only: state of the recalculation of every master record. */
   rollUpRecalc?: RollUpRecalcState;
+  /** System fields only (OwnerId, CreatedById, …): the column of `records` with the value. */
+  systemColumn?: SystemColumn;
 }
 
 /** Background recalculation of a roll-up summary field (Setup shows 再計算中 until ready). */

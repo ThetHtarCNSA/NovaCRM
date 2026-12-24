@@ -69,8 +69,10 @@ export interface ListQuery {
   after: RawBuilder<boolean> | null;
 }
 
-/** The stored text value of a field ("Name" is the records.name column). */
+/** The stored text value of a field ("Name" and the system fields are columns of records). */
 export function textExpr(field: RecordField): RawBuilder<string | null> {
+  // A fixed list of column names (SystemColumn), never user text.
+  if (field.systemColumn) return sql<string>`${sql.ref(`r.${field.systemColumn}`)}::text`;
   return field.isNameField
     ? sql<string>`r.name`
     : sql<string | null>`(r.data ->> ${field.apiName})`;
@@ -78,6 +80,15 @@ export function textExpr(field: RecordField): RawBuilder<string | null> {
 
 function typedExpr(field: RecordField): { expr: RawBuilder<unknown>; type: SqlType } {
   const text = textExpr(field);
+  if (field.systemColumn) {
+    const column = sql.ref(`r.${field.systemColumn}`);
+    if (field.type === 'datetime') return { expr: column, type: 'timestamptz' };
+    // Owner / Created By / Last Modified By: the user's name.
+    return {
+      expr: sql`(select concat_ws(' ', u.last_name, u.first_name) from users u where u.id = ${column}) ${collate}`,
+      type: 'text',
+    };
+  }
   switch (field.type) {
     case 'number':
     case 'currency':
@@ -292,7 +303,9 @@ export function parseListQuery(
       errors.push({ path: 'sort', code: 'FIELD_UNKNOWN' });
     } else if (
       !SORTABLE_FIELD_TYPES.includes(field.type) ||
-      ((field.type === 'lookup' || field.type === 'master_detail') && !canSortByLookup(field))
+      ((field.type === 'lookup' || field.type === 'master_detail') &&
+        !field.systemColumn &&
+        !canSortByLookup(field))
     ) {
       errors.push({ path: 'sort', code: 'FIELD_NOT_SORTABLE' });
     } else {

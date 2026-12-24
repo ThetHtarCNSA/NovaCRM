@@ -3,6 +3,7 @@ import { setRequestLocale } from 'next-intl/server';
 import type { ReactNode } from 'react';
 import { AppHeader } from '@/components/app-header';
 import { AppNav } from '@/components/app-nav';
+import { CurrentUserProvider } from '@/components/current-user';
 import { redirect } from '@/i18n/navigation';
 import { LOGIN_PATH } from '@/lib/auth-paths';
 import { apiGet } from '@/lib/server-api';
@@ -34,7 +35,9 @@ export default async function AppLayout({ children, params }: Props) {
     <div className="flex min-h-screen flex-col">
       <AppHeader user={me.user} isAdmin={me.profile.isAdmin} />
       <AppNav navigation={navigation} />
-      <main className="flex-1">{children}</main>
+      <main className="flex-1">
+        <CurrentUserProvider user={me.user}>{children}</CurrentUserProvider>
+      </main>
     </div>
   );
 }

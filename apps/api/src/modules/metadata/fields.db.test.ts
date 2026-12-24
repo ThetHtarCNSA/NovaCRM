@@ -178,7 +178,11 @@ describe('POST fields: basics', () => {
     });
 
     const detail = (await call<ObjectDetail>(api, objectPath(obj.apiName), { token: adminA })).body;
-    expect(detail.layout!.items.map((i) => i.fieldApiName)).toEqual(['Name', 'Amount__c']);
+    expect(detail.layout!.items.map((i) => i.fieldApiName)).toEqual([
+      'Name',
+      'Amount__c',
+      'OwnerId',
+    ]);
     const amount = detail.fields.find((f) => f.apiName === 'Amount__c')!;
     expect(amount.sortOrder).toBeGreaterThan(detail.fields.find((f) => f.isNameField)!.sortOrder);
   });
@@ -237,7 +241,7 @@ describe('POST fields: basics', () => {
     const hidden = await addField(obj.apiName, { ...number('Hidden'), addToLayout: false });
     expect(hidden.inLayout).toBe(false);
     const detail = (await call<ObjectDetail>(api, objectPath(obj.apiName), { token: adminA })).body;
-    expect(detail.layout!.items.map((i) => i.fieldApiName)).toEqual(['Name']);
+    expect(detail.layout!.items.map((i) => i.fieldApiName)).toEqual(['Name', 'OwnerId']);
 
     const res = await postField(obj.apiName, {
       ...number('Req'),
@@ -1109,14 +1113,14 @@ describe('PATCH fields', () => {
     const off = await patchField(obj.apiName, 'N__c', { inLayout: false });
     expect(off.body.inLayout).toBe(false);
     let detail = (await call<ObjectDetail>(api, objectPath(obj.apiName), { token: adminA })).body;
-    expect(detail.layout!.items.map((i) => i.fieldApiName)).toEqual(['Name']);
+    expect(detail.layout!.items.map((i) => i.fieldApiName)).toEqual(['Name', 'OwnerId']);
 
     const req = await patchField(obj.apiName, 'N__c', { required: true });
     expect(errorCodes(req.body)).toEqual(['required:FIELD_REQUIRED_IN_LAYOUT']);
 
     await patchField(obj.apiName, 'N__c', { inLayout: true, required: true });
     detail = (await call<ObjectDetail>(api, objectPath(obj.apiName), { token: adminA })).body;
-    expect(detail.layout!.items.map((i) => i.fieldApiName)).toEqual(['Name', 'N__c']);
+    expect(detail.layout!.items.map((i) => i.fieldApiName)).toEqual(['Name', 'N__c', 'OwnerId']);
   });
 
   it('FLS changes only the profiles sent', async () => {
@@ -1252,6 +1256,11 @@ describe('PUT layout', () => {
       A__c: true,
       B__c: false,
       C__c: true,
+      OwnerId: false,
+      CreatedById: false,
+      CreatedDate: false,
+      LastModifiedById: false,
+      LastModifiedDate: false,
     });
     // Show B again at the end.
     const again = await putLayout(obj.apiName, ['Name', 'A__c', 'C__c', 'B__c']);

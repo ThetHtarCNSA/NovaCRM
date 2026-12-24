@@ -5,6 +5,7 @@
  * provisionTenant() creates. Run with: npm run test:db
  */
 import { randomUUID } from 'node:crypto';
+import { SYSTEM_FIELDS } from '@novacrm/shared';
 import type { Kysely } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getEnv } from '../config/env';
@@ -122,9 +123,10 @@ describe('provisionTenant: standard fields', () => {
   it('creates every standard field, with the name field first', async () => {
     for (const o of STANDARD_OBJECTS) {
       const fields = await fieldsOf(A.tenantId, o.api_name);
-      expect(fields.map((f) => f.api_name)).toEqual(
-        STANDARD_FIELDS[o.api_name]!.map((f) => f.api_name),
-      );
+      expect(fields.map((f) => f.api_name)).toEqual([
+        ...STANDARD_FIELDS[o.api_name]!.map((f) => f.api_name),
+        ...SYSTEM_FIELDS.map((f) => f.apiName),
+      ]);
       const names = fields.filter((f) => f.is_name_field);
       expect(names.map((f) => f.api_name)).toEqual(['Name']);
       expect(names[0]).toMatchObject({ required: true, is_custom: false, type: 'text' });
@@ -231,9 +233,10 @@ describe('provisionTenant: standard fields', () => {
         .where('i.layout_id', '=', layouts[0]!.id)
         .orderBy('i.sort_order')
         .execute();
-      expect(items.map((i) => i.api_name)).toEqual(
-        STANDARD_FIELDS[o.api_name]!.map((f) => f.api_name),
-      );
+      expect(items.map((i) => i.api_name)).toEqual([
+        ...STANDARD_FIELDS[o.api_name]!.map((f) => f.api_name),
+        'OwnerId',
+      ]);
     }
   });
 
@@ -249,9 +252,16 @@ describe('provisionTenant: standard fields', () => {
       )
       .execute();
     expect(rows).toHaveLength(3 * fields.length);
+    // Audit system fields (CreatedById, …) are read-only for everyone.
+    const audit = new Set(
+      fields.filter((f) => f.system_column && f.system_column !== 'owner_id').map((f) => f.id),
+    );
+    expect(audit.size).toBe(4);
+    for (const r of rows.filter((x) => audit.has(x.field_id)))
+      expect(r).toMatchObject({ visible: true, read_only: true });
     const flagsOf = (profile: string) =>
       rows
-        .filter((r) => r.profile_id === A.profileIds.get(profile))
+        .filter((r) => r.profile_id === A.profileIds.get(profile) && !audit.has(r.field_id))
         .map((r) => ({ visible: r.visible, read_only: r.read_only }));
     for (const f of flagsOf('system_administrator'))
       expect(f).toEqual({ visible: true, read_only: false });

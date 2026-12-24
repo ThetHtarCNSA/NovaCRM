@@ -1,6 +1,11 @@
-import { type RecordFieldMeta, type RollUpFunction, rollUpResultType } from '@novacrm/shared';
-import type { Transaction } from 'kysely';
-import type { Database } from '../../database/database';
+import {
+  type RecordFieldMeta,
+  type RollUpFunction,
+  rollUpResultType,
+  type SystemColumn,
+} from '@novacrm/shared';
+import type { Selectable, Transaction } from 'kysely';
+import type { Database, RecordsTable } from '../../database/database';
 import type { FieldAccess } from '../permissions/permission.service';
 
 /** A field of the object as the records API sees it (metadata + caller's FLS). */
@@ -18,7 +23,11 @@ export interface RecordField extends RecordFieldMeta {
   visibleLines: number | null;
   /** Position on the object's default page layout (0-based); null when not on it. */
   layoutOrder: number | null;
-  /** Lookup / master-detail: the related object. */
+  /** System fields (OwnerId, CreatedById, …): the `records` column with the value. */
+  systemColumn: SystemColumn | null;
+  /** The master-detail field whose record decides the owner (the object's first one). */
+  isPrimaryMaster: boolean;
+  /** Lookup / master-detail: the related object (null for system lookups to User). */
   relatedObjectId: string | null;
   /** Unique or External ID (has a unique index on records). */
   indexed: boolean;
@@ -28,7 +37,19 @@ export interface RecordField extends RecordFieldMeta {
   readOnly: boolean;
 }
 
-/** Every field of an object in field order, with picklist values, layout position and the caller's FLS. */
+/** The stored value of a field: a column (record name, system fields) or a key of `data`. */
+export function storedValue(row: Selectable<RecordsTable>, field: RecordField): unknown {
+  if (field.isNameField) return row.name;
+  if (!field.systemColumn) return row.data[field.apiName] ?? null;
+  const value = row[field.systemColumn];
+  return value instanceof Date ? value.toISOString() : value;
+}
+
+/**
+ * Every field of an object in field order
+ * with picklist values, layout position and the caller's FLS. On a detail
+ * object OwnerId is read-only for everyone: the master decides the owner.
+ */
 export async function loadRecordFields(
   trx: Transaction<Database>,
   objectId: string,
@@ -100,6 +121,10 @@ export async function loadRecordFields(
     };
   };
 
+  const primaryMaster = rows
+    .filter((r) => r.type === 'master_detail')
+    .sort((a, b) => a.created_at.getTime() - b.created_at.getTime() || (a.id < b.id ? -1 : 1))[0];
+
   return rows.map((r) => {
     const flags = access.get(r.id) ?? { visible: false, readOnly: true };
     const related = r.config.related_object_id;
@@ -130,6 +155,8 @@ export async function loadRecordFields(
       helpText: r.help_text,
       visibleLines: r.visible_lines,
       layoutOrder: layoutOrder.get(r.id) ?? null,
+      systemColumn: r.system_column,
+      isPrimaryMaster: r.id === primaryMaster?.id,
       relatedObjectId:
         (r.type === 'lookup' || r.type === 'master_detail') && typeof related === 'string'
           ? related
@@ -137,7 +164,7 @@ export async function loadRecordFields(
       indexed: r.unique || r.external_id,
       trackHistory: r.track_history,
       visible: flags.visible,
-      readOnly: flags.readOnly,
+      readOnly: flags.readOnly || (r.system_column === 'owner_id' && primaryMaster !== undefined),
     };
   });
 }

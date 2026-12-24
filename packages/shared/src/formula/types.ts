@@ -49,14 +49,16 @@ export const FORMULA_MAX_RELATIONSHIP_DEPTH = 5;
 /**
  * The name used in formulas to step into the parent record of a lookup /
  * master-detail field: custom `Account__c` → `Account__r`; a standard field
- * (no `__c`, e.g. Contact's `Account`) keeps its API name. Null for other types.
+ * loses a final `Id` (`OwnerId` → `Owner`, `CreatedById` → `CreatedBy`, like
+ * Salesforce) or keeps its API name (Contact's `Account`). Null for other types.
  */
 export function relationshipNameOf(
   field: Pick<FormulaFieldMeta, 'apiName' | 'type'>,
 ): string | null {
   if (field.type !== 'lookup' && field.type !== 'master_detail') return null;
   const name = field.apiName;
-  return name.slice(-3).toLowerCase() === '__c' ? `${name.slice(0, -3)}__r` : name;
+  if (name.slice(-3).toLowerCase() === '__c') return `${name.slice(0, -3)}__r`;
+  return name.length > 2 && name.endsWith('Id') ? name.slice(0, -2) : name;
 }
 
 /** Splits a field reference into its parts: `Account__r.Name` → ['Account__r', 'Name']. */

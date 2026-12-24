@@ -146,6 +146,7 @@ export function toFieldSummary(f: FieldRow, picklistValues: PicklistValueSummary
     inLayout: f.in_layout,
     config: f.config,
     picklistValues,
+    ...(f.system_column ? { systemColumn: f.system_column } : {}),
     ...(f.type === 'roll_up_summary'
       ? {
           rollUpRecalc: {

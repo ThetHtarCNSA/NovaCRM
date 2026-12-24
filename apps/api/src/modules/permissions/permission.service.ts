@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import {
   defaultFieldPermissionFor,
-  FIELD_TYPES,
   FULL_OBJECT_ACCESS,
+  isComputedField,
   NO_OBJECT_ACCESS,
   type ObjectAction,
   type ObjectPermissionFlags,
@@ -130,7 +130,7 @@ export class PermissionService {
 
   /**
    * The caller's field-level security on every field of an object, by field id.
-   * Computed types (auto number, formula, roll-up) are always read-only; the
+   * Computed types (auto number, formula, roll-up) and audit system fields are always read-only; the
    * record-name field is always visible (like Salesforce).
    */
   async fieldAccess(objectId: string, ctx?: PermissionContext): Promise<Map<string, FieldAccess>> {
@@ -148,7 +148,14 @@ export class PermissionService {
           .onRef('fp.field_id', '=', 'f.id')
           .on('fp.profile_id', '=', auth.profileId),
       )
-      .select(['f.id', 'f.type', 'f.is_name_field', 'fp.visible', 'fp.read_only'])
+      .select([
+        'f.id',
+        'f.type',
+        'f.is_name_field',
+        'f.system_column',
+        'fp.visible',
+        'fp.read_only',
+      ])
       .where('f.object_id', '=', objectId)
       .execute();
     const access = new Map<string, FieldAccess>();
@@ -160,12 +167,13 @@ export class PermissionService {
         flags = defaultFieldPermissionFor(
           { apiName: profile.api_name, isAdmin: profile.is_admin },
           row.type,
+          row.system_column,
         );
       } else {
         flags = { visible: false, readOnly: true };
       }
       if (row.is_name_field) flags = { ...flags, visible: true };
-      if (FIELD_TYPES[row.type].readOnly) flags = { ...flags, readOnly: true };
+      if (isComputedField(row.type, row.system_column)) flags = { ...flags, readOnly: true };
       access.set(row.id, flags);
     }
     return access;

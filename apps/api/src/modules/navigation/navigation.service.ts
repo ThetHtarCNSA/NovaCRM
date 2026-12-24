@@ -64,9 +64,11 @@ export class NavigationService {
       return id ? [{ id, hidden: t.hidden, label: t.customLabel }] : [];
     });
     for (const { id, hidden, label } of sent) items.set(id, { hidden, label });
-    const order = mergeOrder(
-      current.map((i) => i.object_id),
-      sent.map((i) => i.id),
+    const order = await this.lockExisting(
+      mergeOrder(
+        current.map((i) => i.object_id),
+        sent.map((i) => i.id),
+      ),
     );
 
     await trx.deleteFrom('user_navigation_items').where('user_id', '=', userId).execute();
@@ -139,9 +141,11 @@ export class NavigationService {
     });
     const removed = new Set(sent.filter((i) => i.hidden).map((i) => i.id));
     const current = await this.defaultItems();
-    const order = mergeOrder(
-      current.filter((id) => !removed.has(id)),
-      sent.filter((i) => !i.hidden).map((i) => i.id),
+    const order = await this.lockExisting(
+      mergeOrder(
+        current.filter((id) => !removed.has(id)),
+        sent.filter((i) => !i.hidden).map((i) => i.id),
+      ),
     );
 
     if (current.length > 0) {
@@ -231,6 +235,24 @@ export class NavigationService {
     if (!(await this.personalizationAllowed())) {
       throw new AppError(403, 'NAV_PERSONALIZATION_DISABLED');
     }
+  }
+
+  /**
+   * Keeps the ids of objects that still exist and locks them, so they cannot
+   * be deleted before the save ends; a delete under way is waited for.
+   */
+  private async lockExisting(objectIds: string[]): Promise<string[]> {
+    if (objectIds.length === 0) return [];
+    const rows = await this.tenantDb
+      .trx()
+      .selectFrom('object_definitions')
+      .select('id')
+      .where('id', 'in', objectIds)
+      .orderBy('id')
+      .forKeyShare()
+      .execute();
+    const existing = new Set(rows.map((r) => r.id));
+    return objectIds.filter((id) => existing.has(id));
   }
 
   /** Two saves of one user (two browser tabs) run one after the other. */

@@ -11,6 +11,7 @@ import {
   fieldOptionIssues,
   type FormulaReturnType,
   HISTORY_LIMITS,
+  isComputedField,
   joinFieldSettings,
   lookupOnDeleteIssues,
   MASTER_DETAIL_LIMITS,
@@ -21,6 +22,7 @@ import {
   safeParseFieldConfig,
   splitFieldSettings,
   STANDARD_FIELD_EDITABLE_KEYS,
+  type SystemColumn,
   type UpdateFieldInput,
   type UpdateLayoutInput,
 } from '@novacrm/shared';
@@ -33,6 +35,7 @@ import { PermissionService } from '../permissions/permission.service';
 import { RollUpRecalcService } from '../rollups/rollup-recalc.service';
 import { generateForExistingRecords } from '../records/auto-number';
 import { longestEncryptedValue } from '../records/field-crypto';
+import { syncOwnersOfObject } from '../records/record-owner';
 import {
   longestStoredValue,
   RECORD_UNIQUE_INDEX_PREFIX,
@@ -178,6 +181,8 @@ export class FieldsService {
       .selectFrom('field_definitions')
       .select((eb) => eb.fn.max('sort_order').as('max'))
       .where('object_id', '=', object.id)
+      // System fields stay last (SYSTEM_FIELD_SORT_ORDER).
+      .where('system_column', 'is', null)
       .executeTakeFirst();
 
     let field: FieldRow;
@@ -321,7 +326,7 @@ export class FieldsService {
 
     // Only turning it on is checked: a field already tracked stays editable.
     if (input.trackHistory && !field.track_history) {
-      await this.checkHistoryTracking(trx, object.id, field.type);
+      await this.checkHistoryTracking(trx, object.id, field.type, field.system_column);
     }
 
     const inLayout = input.inLayout ?? field.in_layout;
@@ -431,13 +436,14 @@ export class FieldsService {
     trx: Trx,
     objectId: string,
     type: FieldTypeKey,
+    systemColumn: SystemColumn | null = null,
   ): Promise<void> {
     const refuse = (code: 'FIELD_HISTORY_NOT_SUPPORTED' | 'FIELD_HISTORY_LIMIT') => {
       const params = { max: HISTORY_LIMITS.trackedFieldsPerObject };
       // The code is also the main error: the wizard shows no error at the checkbox.
       return new AppError(400, code, params, [{ path: 'trackHistory', code, params }]);
     };
-    if (!canTrackHistory(type)) throw refuse('FIELD_HISTORY_NOT_SUPPORTED');
+    if (!canTrackHistory(type, systemColumn)) throw refuse('FIELD_HISTORY_NOT_SUPPORTED');
     const { n } = await trx
       .selectFrom('field_definitions')
       .select((eb) => eb.fn.countAll<string>().as('n'))
@@ -486,6 +492,11 @@ export class FieldsService {
     // The trigger of migration 0008 drops the field's unique index with it.
     await trx.deleteFrom('field_definitions').where('id', '=', field.id).execute();
     await removeFieldValues(trx, object.id, field.api_name);
+    // The object's other master-detail field (if any) now decides the owners.
+    if (field.type === 'master_detail') {
+      const { tenantId, userId } = this.tenantDb.auth();
+      await syncOwnersOfObject(trx, { tenantId, userId, now: new Date() }, object.id);
+    }
   }
 
   /**
@@ -636,7 +647,7 @@ export class FieldsService {
   private async applyFieldPermissions(
     trx: Trx,
     tenantId: string,
-    field: { id: string; type: FieldTypeKey },
+    field: Pick<FieldRow, 'id' | 'type' | 'system_column'>,
     rows: FieldPermissionInput[] | undefined,
   ): Promise<void> {
     if (!rows?.length) return;
@@ -657,7 +668,7 @@ export class FieldsService {
     );
     if (unknown.length > 0) throw invalid(unknown);
 
-    const computed = FIELD_TYPES[field.type].readOnly;
+    const computed = isComputedField(field.type, field.system_column);
     await trx
       .insertInto('field_permissions')
       .values(
@@ -1080,10 +1091,24 @@ async function addToLayout(
 ): Promise<void> {
   const layoutId = await layoutIdOf(trx, tenantId, object);
   const last = await trx
-    .selectFrom('page_layout_items')
-    .select((eb) => eb.fn.max('sort_order').as('max'))
-    .where('layout_id', '=', layoutId)
+    .selectFrom('page_layout_items as i')
+    .innerJoin('field_definitions as f', (join) =>
+      join.onRef('f.tenant_id', '=', 'i.tenant_id').onRef('f.id', '=', 'i.field_id'),
+    )
+    .select(['i.id', 'i.sort_order', 'f.system_column'])
+    .where('i.layout_id', '=', layoutId)
+    .orderBy('i.sort_order', 'desc')
+    .orderBy('f.api_name', 'desc')
     .executeTakeFirst();
+  const sortOrder = (last?.sort_order ?? 0) + 10;
+  // OwnerId stays the last field when it is last now (the default layout).
+  if (last?.system_column === 'owner_id') {
+    await trx
+      .updateTable('page_layout_items')
+      .set({ sort_order: sortOrder + 10 })
+      .where('id', '=', last.id)
+      .execute();
+  }
   await trx
     .insertInto('page_layout_items')
     .values({
@@ -1091,7 +1116,7 @@ async function addToLayout(
       object_id: object.id,
       layout_id: layoutId,
       field_id: fieldId,
-      sort_order: (last?.max ?? 0) + 10,
+      sort_order: sortOrder,
     })
     .onConflict((oc) => oc.columns(['layout_id', 'field_id']).doNothing())
     .execute();

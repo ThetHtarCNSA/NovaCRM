@@ -30,6 +30,19 @@ export function layoutFields(
     .sort((a, b) => a.layoutOrder! - b.layoutOrder!);
 }
 
+/** Whether 「所有者の変更」 is offered: object edit permission, and OwnerId visible and not read-only (it is on details). */
+export function canChangeOwner(
+  describe: Pick<RecordObjectDescribe, 'permissions' | 'fields' | 'ownerFollowsMaster'>,
+): boolean {
+  const field = describe.fields.find((f) => f.systemColumn === 'owner_id');
+  return (
+    describe.permissions.edit &&
+    !describe.ownerFollowsMaster &&
+    field !== undefined &&
+    !field.readOnly
+  );
+}
+
 /**
  * Whether a field is custom: the describe's `isCustom` (field_definitions.is_custom);
  * only when it is missing, the api_name's last three characters are "__c".
