@@ -52,6 +52,7 @@ const ja = {
     'この主従関係項目は親の変更（親の付け替え）が許可されていないため、作成後は変更できません。',
   RECORD_OWNER_FOLLOWS_MASTER:
     'このレコードの所有者は主レコードの所有者と同じになるため、変更できません。主レコードの所有者を変更してください。',
+  SEARCH_TOO_BROAD: '検索条件をもう少し詳しく入力してください',
   RECORD_DELETED: '「{name}」を削除しました。',
   RECORD_HISTORY_CREATED: '作成されました。',
   ATTACHMENT_TOO_LARGE: 'ファイルサイズは{max}MB以下にしてください。',
@@ -164,6 +165,7 @@ const en: Record<MessageKey, string> = {
     'This master-detail field does not allow reparenting, so it cannot change after the record is created.',
   RECORD_OWNER_FOLLOWS_MASTER:
     'The owner of this record is always the owner of its master record. Change the owner of the master record instead.',
+  SEARCH_TOO_BROAD: 'Please make your search a little more specific.',
   RECORD_DELETED: '"{name}" was deleted.',
   RECORD_HISTORY_CREATED: 'Created.',
   ATTACHMENT_TOO_LARGE: 'The file must be {max} MB or smaller.',

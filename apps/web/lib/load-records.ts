@@ -8,6 +8,8 @@ import type {
   RelatedList,
   RelatedListPage,
   RelatedListsResponse,
+  SearchResponse,
+  SearchSection,
 } from '@novacrm/shared';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
@@ -140,3 +142,31 @@ export const loadNotes = (apiName: string, id: string, locale: string) =>
 
 export const loadAttachments = (apiName: string, id: string, locale: string) =>
   orOff(() => apiGet<AttachmentListResponse>(`${recordApiPath(apiName, id)}/attachments`, locale));
+
+/**
+ * Global search: the sections with the describe of their object (one deleted
+ * meanwhile only loses its section). 'too_broad' when the API stopped the
+ * search because it took too long.
+ */
+export async function loadSearch(
+  query: string,
+  locale: string,
+): Promise<{ section: SearchSection; describe: RecordObjectDescribe }[] | 'too_broad'> {
+  let response: SearchResponse;
+  try {
+    response = await apiGet<SearchResponse>(
+      `/search?${new URLSearchParams({ q: query, locale })}`,
+      locale,
+    );
+  } catch (error) {
+    if (error instanceof ServerApiError && error.status === 422) return 'too_broad';
+    throw error;
+  }
+  const loaded = await Promise.all(
+    response.sections.map(async (section) => {
+      const describe = await orOff(() => fetchDescribe(section.object.apiName, locale));
+      return describe && { section, describe };
+    }),
+  );
+  return loaded.filter((entry) => entry !== null);
+}

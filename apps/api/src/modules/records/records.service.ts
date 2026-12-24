@@ -561,6 +561,28 @@ export class RecordsService {
     return { scope, record: await this.findRow(scope, id, write ? 'key share' : false) };
   }
 
+  // --- global search (SearchService) -----------------------------------------------------
+
+  /** Whether the caller may open the object's records (deployment status, read permission, masters). */
+  async isReadable(object: ObjectRow): Promise<boolean> {
+    const ctx = { trx: this.tenantDb.trx(), auth: this.tenantDb.auth() };
+    if (object.deployment_status === 'in_development' && !ctx.auth.isAdmin) return false;
+    return (
+      (await this.permissions.can('read', { id: object.id }, ctx)) &&
+      (await this.permissions.masterAccess('read', object.id, ctx))
+    );
+  }
+
+  /** Scope of an object for reading (403 / 404 as in every endpoint). */
+  readScope(object: ObjectRow, locale: string | undefined): Promise<ObjectScope> {
+    return this.scopeFor(object, 'read', locale);
+  }
+
+  /** API form of rows of the scope's object: only the fields the caller may see. */
+  details(scope: ObjectScope, rows: RecordRow[]): Promise<RecordDetail[]> {
+    return this.toDetails(scope, rows);
+  }
+
   // --- scope --------------------------------------------------------------------------
 
   /**

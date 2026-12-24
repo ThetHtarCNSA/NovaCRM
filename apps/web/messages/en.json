@@ -638,5 +638,23 @@
     "error": "The users could not be loaded.",
     "noResults": "No matching users.",
     "more": "Showing the first {count}. Type a name to narrow the list."
+  },
+  "Search": {
+    "pageTitle": "Search results",
+    "label": "Search all records",
+    "placeholder": "Search accounts, opportunities…",
+    "recent": "Recently viewed",
+    "noRecent": "No recently viewed records",
+    "loading": "Loading…",
+    "noResults": "No matching records",
+    "error": "The search failed. Please try again later.",
+    "match": "{field}: {value}",
+    "showAll": "Show all results for \"{query}\"",
+    "resultsFor": "Search results for \"{query}\"",
+    "noResultsFor": "No records match \"{query}\"",
+    "enterQuery": "Enter a keyword in the search box above.",
+    "tooBroad": "Please make your search a little more specific.",
+    "sectionTitle": "{label} ({count})",
+    "more": "Show more"
   }
 }

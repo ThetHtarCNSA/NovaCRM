@@ -30,4 +30,12 @@ Run each step in Chrome and Edge (and Safari on macOS when available).
 | 9   | Click **保存**, then open the record again with **編集**.                                                                 | All Japanese text is shown exactly as typed; the rich text keeps its formatting.                    |
 | 10  | Click **キャンセル** without changing anything.                                                                           | The dialog closes without asking to discard changes.                                                |
 
+## Header search box
+
+| #   | Do                                                         | Expected                                                    |
+| --- | ---------------------------------------------------------- | ----------------------------------------------------------- |
+| 1   | Type `さくら` in the header search box without confirming. | No results are loaded while the text is underlined.         |
+| 2   | Press Enter to confirm the conversion.                     | The page does not change; the dropdown opens with the hits. |
+| 3   | Press Enter again.                                         | The results page opens.                                     |
+
 Record the browser, OS and IME used for each run in the pull request.

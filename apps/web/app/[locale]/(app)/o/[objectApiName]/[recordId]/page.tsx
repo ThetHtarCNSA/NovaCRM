@@ -9,6 +9,7 @@ import { StagePath } from '@/components/records/detail/stage-path';
 import { HelpTip } from '@/components/records/help-tip';
 import { ObjectIcon } from '@/components/records/object-icon';
 import { RecordPageActions } from '@/components/records/record-page-actions';
+import { RecordViewed } from '@/components/search/record-viewed';
 import { cardClass } from '@/components/setup/styles';
 import { Link } from '@/i18n/navigation';
 import { localizedLabel, localizedPlural } from '@/lib/labels';
@@ -91,6 +92,7 @@ export default async function RecordPage({ params }: Props) {
 
   return (
     <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-4 p-5">
+      <RecordViewed objectApiName={describe.apiName} recordId={record.id} />
       <Link
         href={objectListPath(describe.apiName)}
         className="text-sm text-primary hover:underline"

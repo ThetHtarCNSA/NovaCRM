@@ -490,5 +490,26 @@ Its `reservedWidth` keeps room at the right end for the ✏️ button (personal 
    - Note (from 6-B): `GET /users/lookup` (every signed-in user) returns only `{ id, name, secondary }` of active users
      (secondary = role, else the email's local part). Never add account data; `GET /users` stays admin-only.
    - Backlog (from 6-B): **change the owner of many records at once** in the list view (consider in 6-E).
+   - **6-C Global search** (migration `0015`): header search box (`components/search/global-search.tsx`), results
+     page `/search?q=`, 最近使ったデータ. API in `apps/api/src/modules/search/`: `GET /search/suggest` (8 records),
+     `GET /search` (a section per object, `object` + `cursor` for more), `GET /search/recent`,
+     `POST /records/:object/:id/viewed`. Rows are Name + `GLOBAL_SEARCH_FIELD_TYPES` (picklists by ja / en label).
+   - Note (from 6-C): every search compares texts as **`normalizeSearchText()`** (`packages/shared/src/search.ts`: NFKC,
+     lower case, katakana as hiragana; 「ー」 stays), the list view search too. Its SQL twin `search_normalize()` normalizes
+     the stored values (a trigger keeps the index); a DB test compares the two. Change both together, with a
+     migration that also rebuilds `record_search`.
+   - Note (from 6-C): PostgreSQL never uses a trigram index under RLS (LIKE is not leakproof). So `record_search`
+     (normalized texts, no grant for the app role) is read only through the `SECURITY DEFINER` function
+     `search_records()`: tenant from `app.tenant_id` only (error when missing), fixed `search_path`, EXECUTE for
+     `novacrm_app_rw` only, returns ids and ranks, **never texts**. Keep all of this when changing it. Words under 3
+     characters have no trigrams and read the object's rows (about 140 ms with 10,000 records).
+   - Note (from 6-C): the index does not know FLS. `matchVisibleFields()` checks every candidate again with the fields the
+     caller can see; `SearchService` reads 3 times the needed candidates, then more until there are enough hits.
+     `statement_timeout` is 2 s: 422 `SEARCH_TOO_BROAD`. A new searchable field type must be added to
+     `GLOBAL_SEARCH_FIELD_TYPES` and to `record_search_content()` (new migration).
+   - Note (from 6-C): **OpenSearch** (kuromoji) can later replace `search_records()` as the source of candidates;
+     the RLS read and the FLS check in the API must stay.
+   - Note (from 6-C): `recent_records` keeps 50 per user. Only the record page sends `viewed` (once per page view, from
+     the browser): reading a record through the API or a prefetch does not count.
 7. Japanese/English polish, e2e tests, demo deploy (Render + Neon + Vercel).
 8. Production on AWS Tokyo (ap-northeast-1) — later, after approval.

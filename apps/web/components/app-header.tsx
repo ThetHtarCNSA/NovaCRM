@@ -3,6 +3,7 @@ import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import { HOME_PATH } from '@/lib/auth-paths';
 import { displayName, userInitials } from '@/lib/user-name';
+import { GlobalSearch } from './search/global-search';
 import { LocaleSwitch } from './locale-switch';
 import { LogoutButton } from './logout-button';
 import { SetupMenu } from './setup-menu';
@@ -33,6 +34,7 @@ export function AppHeader({ user, isAdmin }: Props) {
         </span>
         NovaCRM
       </Link>
+      <GlobalSearch />
       <div className="grow" />
       <LocaleSwitch variant="dark" />
       {isAdmin && <SetupMenu />}
