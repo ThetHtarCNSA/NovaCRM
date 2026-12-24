@@ -31,11 +31,13 @@ async function orNotFound<T>(load: () => Promise<T>, statuses = [404]): Promise<
   }
 }
 
-/** GET /records/:object/describe, cached per request (metadata and page share it). */
-export const loadDescribe = cache(
-  (apiName: string, locale: string): Promise<RecordObjectDescribe> =>
-    orNotFound(() => apiGet<RecordObjectDescribe>(`${objectPath(apiName)}/describe`, locale)),
+const fetchDescribe = cache((apiName: string, locale: string): Promise<RecordObjectDescribe> =>
+  apiGet<RecordObjectDescribe>(`${objectPath(apiName)}/describe`, locale),
 );
+
+/** GET /records/:object/describe, cached per request (metadata and page share it). */
+export const loadDescribe = (apiName: string, locale: string): Promise<RecordObjectDescribe> =>
+  orNotFound(() => fetchDescribe(apiName, locale));
 
 /**
  * One page of GET /records/:object. Returns null when the API refuses the
@@ -70,7 +72,11 @@ export const loadRecord = cache(
     ),
 );
 
-/** The related lists of a record, each with the describe of its child object. */
+/**
+ * The related lists of a record, each with the describe of its child object.
+ * A child object deleted between the two requests only loses its list: it
+ * must not turn the whole record page into a 404.
+ */
 export async function loadRelatedLists(
   apiName: string,
   id: string,
@@ -82,12 +88,17 @@ export async function loadRelatedLists(
       locale,
     ),
   );
-  return Promise.all(
-    relatedLists.map(async (list) => ({
-      list,
-      describe: await loadDescribe(list.objectApiName, locale),
-    })),
+  const loaded = await Promise.all(
+    relatedLists.map(async (list) => {
+      try {
+        return { list, describe: await fetchDescribe(list.objectApiName, locale) };
+      } catch (error) {
+        if (error instanceof ServerApiError && error.status === 404) return null;
+        throw error;
+      }
+    }),
   );
+  return loaded.filter((entry) => entry !== null);
 }
 
 /** One page of 「すべて表示」; null when the API refuses the list parameters (like loadRecordList). */
