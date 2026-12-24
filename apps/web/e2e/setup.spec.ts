@@ -1,10 +1,15 @@
-import { type Browser, expect, type Page, test } from '@playwright/test';
+import type { Browser, Page } from '@playwright/test';
+import type { ProfileObjectPermissions, ProfileSummary } from '@novacrm/shared';
+import { expect, test } from './support/fixtures';
 
 // Seeded by `npm run db:seed` (local/CI only).
 /** The first visit of a page can be slow while `next dev` compiles it. */
 const NAVIGATION = { timeout: 20_000 };
 const ADMIN = { email: 'admin@example.co.jp', password: 'demo1234' };
 const STANDARD = { email: 'user@example.co.jp', password: 'demo1234' };
+
+/** The ⚙ button of the header (admins only) and its menu. */
+const SETUP_MENU_BUTTON = { name: '設定メニューを開く' };
 
 async function logIn(page: Page, user: { email: string; password: string }, path = '/ja/login') {
   await page.goto(path);
@@ -32,10 +37,12 @@ test.describe('Setup > ユーザー (admin)', () => {
 
     await logIn(page, ADMIN);
     await expect(page).toHaveURL(/\/ja\/home$/);
-    await page
-      .getByRole('navigation', { name: 'メインメニュー' })
-      .getByRole('link', { name: '設定' })
-      .click();
+    // Setup is in the ⚙ menu of the header, not a tab.
+    await expect(
+      page.getByRole('navigation', { name: 'メインメニュー' }).getByRole('link', { name: '設定' }),
+    ).toHaveCount(0);
+    await page.getByRole('button', SETUP_MENU_BUTTON).click();
+    await page.getByRole('menuitem', { name: '設定' }).click();
     // Setup opens on Object Manager (prototype order); go to Users from the Setup menu.
     await expect(page).toHaveURL(/\/ja\/setup\/objects$/, NAVIGATION);
     await page
@@ -87,7 +94,7 @@ test.describe('Setup > ユーザー (admin)', () => {
     await page.reload();
     await expect(page.getByRole('switch', { name: `${name} を有効にする` })).not.toBeChecked();
 
-    // Activate → login works; a standard user sees no Setup tab.
+    // Activate → login works; a standard user has no ⚙ Setup menu.
     await page.getByRole('switch', { name: `${name} を有効にする` }).click();
     await expect(page.getByTestId('setup-status')).toHaveText(
       `ユーザー「${name}」を有効にしました`,
@@ -95,6 +102,8 @@ test.describe('Setup > ユーザー (admin)', () => {
 
     const allowed = await logInElsewhere(browser, newUser);
     await expect(allowed).toHaveURL(/\/ja\/home$/);
+    await expect(allowed.getByTestId('user-initials')).toBeVisible();
+    await expect(allowed.getByRole('button', SETUP_MENU_BUTTON)).toHaveCount(0);
     await expect(allowed.getByRole('link', { name: '設定' })).toHaveCount(0);
     await allowed.context().close();
   });
@@ -107,9 +116,23 @@ test.describe('Setup > ユーザー (admin)', () => {
 });
 
 test.describe('Setup > ロールと権限 (admin)', () => {
-  test('auto-fix rules, save, reload, restore', async ({ page }) => {
+  test('auto-fix rules, save, reload, restore', async ({ page, cleanup }) => {
     await logIn(page, ADMIN, '/ja/login?next=%2Fsetup%2Fpermissions');
     await expect(page).toHaveURL(/\/ja\/setup\/permissions$/, NAVIGATION);
+    // Put Standard User's Lead permissions back after the test (also when it fails).
+    const profiles = (await (await page.request.get('/api/profiles')).json()) as ProfileSummary[];
+    const standardProfile = profiles.find((p) => p.apiName === 'standard_user')!;
+    const path = `/profiles/${standardProfile.id}/object-permissions`;
+    const before = (await (
+      await page.request.get(`/api${path}`)
+    ).json()) as ProfileObjectPermissions;
+    const lead = before.permissions.find((r) => r.apiName === 'Lead')!;
+    const { objectId, read, create, edit } = lead;
+    cleanup.restore(
+      path,
+      { permissions: [{ objectId, read, create, edit, delete: lead.delete }] },
+      'PUT',
+    );
     await expect(page.getByLabel('プロファイル')).toHaveText('標準ユーザー');
 
     const cell = (permission: string) =>
@@ -182,14 +205,16 @@ test.describe('Setup > ロールと権限 (admin)', () => {
 });
 
 test.describe('non-admin users', () => {
-  test('see no Setup tab, are sent home from Setup URLs and get 403 from the API', async ({
+  test('see no ⚙ Setup menu, are sent home from Setup URLs and get 403 from the API', async ({
     page,
   }) => {
     await logIn(page, STANDARD);
     await expect(page).toHaveURL(/\/ja\/home$/);
     const nav = page.getByRole('navigation', { name: 'メインメニュー' });
     await expect(nav.getByRole('link', { name: 'ホーム' })).toBeVisible();
-    await expect(nav.getByRole('link', { name: '設定' })).toHaveCount(0);
+    await expect(page.getByTestId('user-initials')).toBeVisible();
+    await expect(page.getByRole('button', SETUP_MENU_BUTTON)).toHaveCount(0);
+    await expect(page.getByRole('link', { name: '設定' })).toHaveCount(0);
 
     for (const path of ['/ja/setup', '/ja/setup/users', '/ja/setup/permissions']) {
       await page.goto(path);

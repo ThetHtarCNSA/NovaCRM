@@ -5,11 +5,16 @@ import { HOME_PATH } from '@/lib/auth-paths';
 import { displayName, userInitials } from '@/lib/user-name';
 import { LocaleSwitch } from './locale-switch';
 import { LogoutButton } from './logout-button';
+import { SetupMenu } from './setup-menu';
 
-type Props = { user: AuthMe['user'] };
+type Props = {
+  user: AuthMe['user'];
+  /** Admin profiles get the ⚙ Setup menu (the API also refuses others with 403). */
+  isAdmin: boolean;
+};
 
 /** Top bar of every signed-in page (prototype: "Enterprise Classic" header). */
-export function AppHeader({ user }: Props) {
+export function AppHeader({ user, isAdmin }: Props) {
   const t = useTranslations('Header');
   const name = displayName(user);
 
@@ -30,6 +35,7 @@ export function AppHeader({ user }: Props) {
       </Link>
       <div className="grow" />
       <LocaleSwitch variant="dark" />
+      {isAdmin && <SetupMenu />}
       <span
         role="img"
         aria-label={t('signedInAs', { name })}

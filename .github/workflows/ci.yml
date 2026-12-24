@@ -41,7 +41,11 @@ jobs:
       # CI-only throwaway credentials (same as local docker-compose).
       DATABASE_URL: postgres://novacrm:novacrm@localhost:5432/novacrm
       DATABASE_APP_URL: postgres://novacrm_app:novacrm_app@localhost:5432/novacrm
-      REDIS_URL: redis://localhost:6379
+      REDIS_URL: redis://localhost:6379/0
+      # E2E tests (derived from the values above when not set).
+      DATABASE_URL_E2E: postgres://novacrm:novacrm@localhost:5432/novacrm_e2e
+      DATABASE_APP_URL_E2E: postgres://novacrm_app:novacrm_app@localhost:5432/novacrm_e2e
+      REDIS_URL_E2E: redis://localhost:6379/1
       # Throwaway key for CI test data only; never use it anywhere else.
       ENCRYPTION_KEY: Y2ktb25seS10aHJvd2F3YXkta2V5LW5vdmFjcm0tMzI=
     steps:
@@ -108,9 +112,8 @@ jobs:
         run: npx playwright install-deps chromium
         working-directory: apps/web
 
-      - name: Seed demo data (for E2E login)
-        run: npm run db:seed
-
+      # Recreates, migrates and seeds its own database (novacrm_e2e, Redis db 1),
+      # then runs Playwright against an API on :4100 and a web build on :3100.
       - name: E2E tests
         run: npm run test:e2e
 

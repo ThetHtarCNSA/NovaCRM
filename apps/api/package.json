@@ -7,13 +7,16 @@
     "build": "nest build -p tsconfig.build.json",
     "dev": "nest start --watch -p tsconfig.build.json",
     "start": "node dist/main.js",
+    "start:e2e": "nest build -p tsconfig.e2e.json && node dist-e2e/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:db": "vitest run -c vitest.db.config.ts",
     "test:perf": "vitest run -c vitest.perf.config.ts",
     "db:migrate": "tsx src/database/migrate.ts",
-    "db:seed": "tsx src/database/seed.ts"
+    "db:seed": "tsx src/database/seed.ts",
+    "db:e2e:reset": "tsx src/database/e2e-reset.ts",
+    "dev:cleanup-e2e": "tsx src/database/cleanup-e2e.ts"
   },
   "devDependencies": {
     "@nestjs/cli": "^12.0.15",

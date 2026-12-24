@@ -29,7 +29,9 @@
   "Header": {
     "homeLink": "NovaCRM home",
     "signedInAs": "Signed in as {name}",
-    "logout": "Log out"
+    "logout": "Log out",
+    "setupMenu": "Open setup menu",
+    "setup": "Setup"
   },
   "Home": {
     "pageTitle": "Home",
@@ -39,7 +41,7 @@
   "Nav": {
     "label": "Main menu",
     "home": "Home",
-    "setup": "Setup",
+    "more": "More",
     "devBadge": "In dev",
     "devBadgeLabel": "Object in development (shown to admins only)"
   },
