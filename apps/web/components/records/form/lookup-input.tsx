@@ -6,7 +6,7 @@ import {
   type RecordRelatedObject,
 } from '@novacrm/shared';
 import { useLocale, useTranslations } from 'next-intl';
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { inputClass } from '@/components/setup/styles';
 import { apiRequest } from '@/lib/api-error';
 import { localizedLabel } from '@/lib/labels';
@@ -24,75 +24,105 @@ type Props = {
   required: boolean;
 };
 
+/** One search result; `secondary` tells people with the same name apart. */
+export type SearchOption = LookupFormValue & { secondary?: string };
+
+type SearchInputProps = Omit<Props, 'relatedObject'> & {
+  /** null = the search failed. Must be stable (useCallback): a new function searches again. */
+  search: (query: string) => Promise<SearchOption[] | null>;
+  placeholder: string;
+};
+
 const RESULT_LIMIT = 10;
 const SEARCH_DELAY_MS = 250;
 
 type Search =
   | { state: 'idle' }
   | { state: 'loading' }
-  | { state: 'done'; results: LookupFormValue[] }
+  | { state: 'done'; results: SearchOption[] }
   | { state: 'error' };
 
 /**
- * Lookup / Master-Detail input: type to find records of the related object
- * (GET /records/:object?q=…, record name and text fields), pick one with the
- * mouse or ↑ ↓ Enter. The chosen record is shown with a clear (×) button.
+ * Lookup / Master-Detail input: finds records of the related object
+ * (GET /records/:object?q=…, record name and text fields).
  */
-export function LookupInput({
+export function LookupInput({ relatedObject, disabled, ...props }: Props) {
+  const t = useTranslations('RecordForm');
+  const locale = useLocale();
+  const apiName = relatedObject?.apiName;
+  const search = useCallback(
+    async (query: string) => {
+      const params = new URLSearchParams({ limit: String(RESULT_LIMIT), locale });
+      const q = query.slice(0, RECORD_LIST_LIMITS.searchMaxLength);
+      if (q) params.set('q', q);
+      const result = await apiRequest<RecordListResponse>(
+        'GET',
+        `/records/${encodeURIComponent(apiName ?? '')}?${params}`,
+        { locale },
+      );
+      return result.ok ? result.data.records.map((r) => ({ id: r.id, name: r.name })) : null;
+    },
+    [apiName, locale],
+  );
+  return (
+    <SearchInput
+      {...props}
+      search={search}
+      placeholder={
+        relatedObject
+          ? t('lookupPlaceholder', { object: localizedLabel(relatedObject, locale) })
+          : ''
+      }
+      disabled={disabled || relatedObject?.readable !== true}
+    />
+  );
+}
+
+/**
+ * Type to search, pick a result with the mouse or ↑ ↓ Enter. The chosen one
+ * is shown with a clear (×) button.
+ */
+export function SearchInput({
   id,
   labelId,
-  relatedObject,
+  search: runSearch,
+  placeholder,
   value,
   onChange,
   disabled,
   invalid,
   describedBy,
   required,
-}: Props) {
+}: SearchInputProps) {
   const t = useTranslations('RecordForm');
-  const locale = useLocale();
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [search, setSearch] = useState<Search>({ state: 'idle' });
   const inputRef = useRef<HTMLInputElement>(null);
   const listId = `${id}-results`;
-  const usable = relatedObject?.readable === true && !disabled;
+  const usable = !disabled;
 
   useEffect(() => {
-    if (!open || !relatedObject) return;
+    if (!open) return;
     let stale = false;
     const timer = setTimeout(async () => {
       setSearch({ state: 'loading' });
-      const params = new URLSearchParams({ limit: String(RESULT_LIMIT), locale });
-      const q = query.trim().slice(0, RECORD_LIST_LIMITS.searchMaxLength);
-      if (q) params.set('q', q);
-      const result = await apiRequest<RecordListResponse>(
-        'GET',
-        `/records/${encodeURIComponent(relatedObject.apiName)}?${params}`,
-        { locale },
-      );
+      const found = await runSearch(query.trim());
       if (stale) return;
       setActive(0);
-      setSearch(
-        result.ok
-          ? {
-              state: 'done',
-              results: result.data.records.map((r) => ({ id: r.id, name: r.name })),
-            }
-          : { state: 'error' },
-      );
+      setSearch(found ? { state: 'done', results: found } : { state: 'error' });
     }, SEARCH_DELAY_MS);
     return () => {
       stale = true;
       clearTimeout(timer);
     };
-  }, [open, query, relatedObject, locale]);
+  }, [open, query, runSearch]);
 
   const results = search.state === 'done' ? search.results : [];
 
-  function choose(record: LookupFormValue) {
-    onChange(record);
+  function choose({ id: recordId, name }: SearchOption) {
+    onChange({ id: recordId, name });
     setQuery('');
     setOpen(false);
   }
@@ -151,7 +181,6 @@ export function LookupInput({
     );
   }
 
-  const objectLabel = relatedObject ? localizedLabel(relatedObject, locale) : '';
   return (
     <div className="relative">
       <input
@@ -161,7 +190,7 @@ export function LookupInput({
         role="combobox"
         autoComplete="off"
         className={inputClass}
-        placeholder={relatedObject ? t('lookupPlaceholder', { object: objectLabel }) : ''}
+        placeholder={placeholder}
         disabled={!usable}
         value={query}
         aria-expanded={open}
@@ -211,6 +240,9 @@ export function LookupInput({
               onMouseEnter={() => setActive(i)}
             >
               {record.name}
+              {record.secondary && (
+                <span className="ml-2 text-xs text-[#5C5C5C]">{record.secondary}</span>
+              )}
             </li>
           ))}
         </ul>

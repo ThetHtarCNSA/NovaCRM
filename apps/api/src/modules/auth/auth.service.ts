@@ -145,6 +145,7 @@ export class AuthService {
         'p.label_ja as profileLabelJa',
         'p.label_en as profileLabelEn',
         'p.is_admin as profileIsAdmin',
+        'p.edit_activities as profileEditActivities',
         'r.id as roleId',
         'r.api_name as roleApiName',
         'r.label_ja as roleLabelJa',
@@ -169,6 +170,7 @@ export class AuthService {
         labelJa: row.profileLabelJa,
         labelEn: row.profileLabelEn,
         isAdmin: row.profileIsAdmin,
+        editActivities: row.profileIsAdmin || row.profileEditActivities,
       },
       role:
         row.roleId && row.roleApiName && row.roleLabelJa && row.roleLabelEn

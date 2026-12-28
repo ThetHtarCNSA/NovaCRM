@@ -5,10 +5,13 @@ import {
   type ProfileSummary,
   type UpdateObjectPermissionsInput,
 } from '@novacrm/shared';
-import type { Transaction } from 'kysely';
+import { sql, type Transaction } from 'kysely';
 import { AppError, type FieldError } from '../../common/app-error';
 import type { Database } from '../../database/database';
 import { TenantDbService } from '../../database/tenant-db.service';
+
+/** Admin profiles always have the permission, whatever the column says. */
+const EDIT_ACTIVITIES = sql<boolean>`is_admin or edit_activities`.as('editActivities');
 
 /** Profiles and their object permissions (Setup > Roles & permissions). */
 @Injectable()
@@ -28,6 +31,7 @@ export class ProfilesService {
           'description',
           'is_admin as isAdmin',
           'is_system as isSystem',
+          EDIT_ACTIVITIES,
         ])
         // Admin profiles first, then standard (system) profiles, then by API name.
         .orderBy('is_admin', 'desc')
@@ -84,7 +88,8 @@ export class ProfilesService {
   }
 
   /**
-   * Saves the given rows (objects not listed are left unchanged). Each row is
+   * Saves the given rows (objects not listed are left unchanged) and, when
+   * sent, the profile's 「活動の編集」. Each row is
    * normalized first (Create/Edit/Delete imply Read, Delete implies Edit).
    */
   async updateObjectPermissions(
@@ -149,6 +154,13 @@ export class ProfilesService {
         )
         .execute();
     }
+    if (input.editActivities !== undefined) {
+      await trx
+        .updateTable('profiles')
+        .set({ edit_activities: input.editActivities })
+        .where('id', '=', profileId)
+        .execute();
+    }
     return this.objectPermissions(profileId);
   }
 
@@ -163,6 +175,7 @@ export class ProfilesService {
         'description',
         'is_admin as isAdmin',
         'is_system as isSystem',
+        EDIT_ACTIVITIES,
       ])
       .where('id', '=', id)
       .executeTakeFirst();

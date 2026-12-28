@@ -1,4 +1,9 @@
-import { ATTACHMENT_LIMITS } from '@novacrm/shared';
+import {
+  ATTACHMENT_LIMITS,
+  type AttachmentListResponse,
+  type NoteListResponse,
+  tenantTimeZone,
+} from '@novacrm/shared';
 
 /*
  * Field history, notes and attachments of the record page (Milestone 5-E):
@@ -23,6 +28,14 @@ export function historyPath(
   return `${recordApiPath(objectApiName, id)}/history?${params}`;
 }
 
+/** For NotesAttachmentsSection when it shows only the other part. */
+export const NO_NOTES: NoteListResponse = { notes: [], nextCursor: null, totalCount: 0 };
+export const NO_FILES: AttachmentListResponse = {
+  attachments: [],
+  nextCursor: null,
+  totalCount: 0,
+};
+
 /** The largest file, in MB, for messages. */
 export const MAX_FILE_MB = ATTACHMENT_LIMITS.maxBytes / 1024 / 1024;
 
@@ -40,11 +53,11 @@ export function formatFileSize(bytes: number): string {
   return `${Number(value.toFixed(1))} ${unit}`;
 }
 
-/** Date and time in Asia/Tokyo, in the UI language. */
+/** Date and time in the tenant's time zone, in the UI language. */
 export function formatDateTime(iso: string, locale: string): string {
   return new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'ja-JP', {
     dateStyle: 'medium',
     timeStyle: 'short',
-    timeZone: 'Asia/Tokyo',
+    timeZone: tenantTimeZone(),
   }).format(new Date(iso));
 }

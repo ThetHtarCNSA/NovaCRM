@@ -26,7 +26,15 @@ export interface AuthMe {
     timeZone: string;
   };
   tenant: { id: string; name: string; slug: string };
-  profile: { id: string; apiName: string; labelJa: string; labelEn: string; isAdmin: boolean };
+  profile: {
+    id: string;
+    apiName: string;
+    labelJa: string;
+    labelEn: string;
+    isAdmin: boolean;
+    /** May create and change ToDos and events (always true for admins). */
+    editActivities: boolean;
+  };
   role: { id: string; apiName: string; labelJa: string; labelEn: string } | null;
   locale: 'ja' | 'en';
 }

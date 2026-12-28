@@ -73,7 +73,7 @@ docker-compose.yml  postgres + redis for local development
 - Add a GIN index on `data`. When a field is marked Unique or External ID, create a **partial unique expression index** for it (case-insensitive unless Case Sensitive is on).
 - Lookup / Master-Detail values store the related record id.
 - Support tables: `record_history` (field, old, new, user, time), `notes`, `attachments` (metadata; the
-  content is in `StorageService`), `activities` (M6).
+  content is in `StorageService`), `activities` (ToDos and events, §12 6-D).
 
 ### 5.4 Rules
 - All writes go through `RecordsService`, which: checks object permission → checks field-level security → validates by field type → assigns auto numbers → saves → writes history → recalculates roll-ups on the parent.
@@ -511,5 +511,25 @@ Its `reservedWidth` keeps room at the right end for the ✏️ button (personal 
      the RLS read and the FLS check in the API must stay.
    - Note (from 6-C): `recent_records` keeps 50 per user. Only the record page sends `viewed` (once per page view, from
      the browser): reading a record through the API or a prefetch does not count.
+   - **6-D Activities** (migration `0016`): ToDos (`kind = task`) and 行動 (`kind = event`) in one table
+     `activities`; API in `apps/api/src/modules/activities/`, web in `components/activities/`, logic without React in
+     `apps/web/lib/activities.ts`. `GET /records/:object/:id/activities?section=upcoming|past`, `/activities`
+     (POST / PATCH / DELETE, `PUT :id/completed`), `GET /activities/my-tasks` (home), `/activities/related-objects`.
+   - Note (from 6-D): who sees an activity: read access to its 関連先 (`related_id`), else to its 名前 (`who_id`, Contact or
+     Lead); with neither only its assignee, creator and admins. Hidden = 404. Objects with Allow Activities off
+     count as unreadable: 404, and their activities appear nowhere (kept, back when it is turned on).
+   - Note (from 6-D): profile permission 「活動の編集」 (`profiles.edit_activities`; admins always; Standard User on, Read Only
+     off; ロールと権限 screen; `AuthMe.profile.editActivities`). Create: it + the access above. Change / delete: it +
+     assignee, creator, admin or edit on the record. The assignee may always complete / reopen their ToDo.
+     A new assignee must be active and able to read the record; an unchanged one is not checked again.
+   - Note (from 6-D): the roll-up of a Contact's activities to its Account is **read** through `Contact.Account` (never
+     stored), and is left out when the caller cannot read Contact or that field (FLS). Activities of an
+     Opportunity do not roll up unless their 名前 is a contact of the account.
+   - Note (from 6-D): all-day events store dates only, others instants. "Today" and the tenant's time zone come only from
+     `tenantToday()` / `tenantTimeZone()` (`packages/shared/src/tenant-time.ts`; Asia/Tokyo now), also for
+     TODAY() and auto number tokens. `date` columns of `activities` are selected as text (never `selectAll()`).
+   - Note (from 6-D): notes are unchanged. On objects with activities they are in the panel's メモ tab and the section below
+     shows 添付ファイル only (`NotesAttachmentsSection` `part`); without activities both are in one section.
+   - Backlog (from 6-D): calendar view, reminders, recurring activities, activities in global search and reports.
 7. Japanese/English polish, e2e tests, demo deploy (Render + Neon + Vercel).
 8. Production on AWS Tokyo (ap-northeast-1) — later, after approval.

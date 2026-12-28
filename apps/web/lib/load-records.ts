@@ -1,4 +1,6 @@
 import type {
+  ActivityListResponse,
+  ActivitySection,
   AttachmentListResponse,
   NoteListResponse,
   RecordDetail,
@@ -13,6 +15,7 @@ import type {
 } from '@novacrm/shared';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
+import { activitiesPath } from './activities';
 import { historyPath, recordApiPath } from './record-extras';
 import { apiGet, ServerApiError } from './server-api';
 
@@ -142,6 +145,14 @@ export const loadNotes = (apiName: string, id: string, locale: string) =>
 
 export const loadAttachments = (apiName: string, id: string, locale: string) =>
   orOff(() => apiGet<AttachmentListResponse>(`${recordApiPath(apiName, id)}/attachments`, locale));
+
+export const loadActivities = (
+  apiName: string,
+  id: string,
+  section: ActivitySection,
+  locale: string,
+) =>
+  orOff(() => apiGet<ActivityListResponse>(activitiesPath(apiName, id, section, locale), locale));
 
 /**
  * Global search: the sections with the describe of their object (one deleted

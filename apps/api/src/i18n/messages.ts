@@ -52,6 +52,7 @@ const ja = {
     'この主従関係項目は親の変更（親の付け替え）が許可されていないため、作成後は変更できません。',
   RECORD_OWNER_FOLLOWS_MASTER:
     'このレコードの所有者は主レコードの所有者と同じになるため、変更できません。主レコードの所有者を変更してください。',
+  ACTIVITY_EDIT_DENIED: 'この活動を作成または変更する権限がありません。',
   SEARCH_TOO_BROAD: '検索条件をもう少し詳しく入力してください',
   RECORD_DELETED: '「{name}」を削除しました。',
   RECORD_HISTORY_CREATED: '作成されました。',
@@ -117,6 +118,11 @@ const ja = {
   FIELD_INACTIVE_PICKLIST: 'この選択肢は無効になっているため選択できません。',
   FIELD_MASKED_VALUE:
     'マスクされた値は保存できません。変更する場合は新しい値をそのまま入力してください。',
+  // Activities
+  FIELD_END_NOT_AFTER_START: '終了日時は開始日時より後にしてください。',
+  FIELD_END_DATE_BEFORE_START: '終了日は開始日以降にしてください。',
+  FIELD_ASSIGNEE_INACTIVE: '有効なユーザーを選択してください。',
+  FIELD_ASSIGNEE_NO_ACCESS: '任命先のユーザーには、関連するレコードの参照権限がありません。',
   FIELD_NOT_SORTABLE: 'この項目では並べ替えできません。',
   FIELD_NOT_FILTERABLE: 'この項目ではこの条件で絞り込みできません。',
   FIELD_INVALID_CURSOR:
@@ -165,6 +171,7 @@ const en: Record<MessageKey, string> = {
     'This master-detail field does not allow reparenting, so it cannot change after the record is created.',
   RECORD_OWNER_FOLLOWS_MASTER:
     'The owner of this record is always the owner of its master record. Change the owner of the master record instead.',
+  ACTIVITY_EDIT_DENIED: 'You do not have permission to create or change this activity.',
   SEARCH_TOO_BROAD: 'Please make your search a little more specific.',
   RECORD_DELETED: '"{name}" was deleted.',
   RECORD_HISTORY_CREATED: 'Created.',
@@ -231,6 +238,10 @@ const en: Record<MessageKey, string> = {
   FIELD_INACTIVE_PICKLIST: 'This picklist value is inactive and cannot be chosen.',
   FIELD_MASKED_VALUE:
     'A masked value cannot be saved. To change the value, enter the new value in full.',
+  FIELD_END_NOT_AFTER_START: 'The end must be later than the start.',
+  FIELD_END_DATE_BEFORE_START: 'The end date cannot be before the start date.',
+  FIELD_ASSIGNEE_INACTIVE: 'Choose an active user.',
+  FIELD_ASSIGNEE_NO_ACCESS: 'The assigned user does not have read access to the related record.',
   FIELD_NOT_SORTABLE: 'Records cannot be sorted by this field.',
   FIELD_NOT_FILTERABLE: 'This filter is not available for this field.',
   FIELD_INVALID_CURSOR: 'The page cursor is not valid. Start again from the first page.',

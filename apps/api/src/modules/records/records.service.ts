@@ -321,6 +321,7 @@ export class RecordsService {
       recordNameType: object.record_name_type,
       trackFieldHistory: object.track_field_history,
       notesAndAttachments: object.notes_and_attachments,
+      allowActivities: object.allow_activities,
       ownerFollowsMaster: followsMaster(scope),
       permissions: await this.permissions.objectAccess(
         { id: object.id },
@@ -563,9 +564,15 @@ export class RecordsService {
 
   // --- global search (SearchService) -----------------------------------------------------
 
-  /** Whether the caller may open the object's records (deployment status, read permission, masters). */
-  async isReadable(object: ObjectRow): Promise<boolean> {
-    const ctx = { trx: this.tenantDb.trx(), auth: this.tenantDb.auth() };
+  /**
+   * Whether the caller (or `user`) may open the object's records: deployment
+   * status, read permission, masters.
+   */
+  async isReadable(
+    object: ObjectRow,
+    user: Pick<AuthContext, 'profileId' | 'isAdmin'> = this.tenantDb.auth(),
+  ): Promise<boolean> {
+    const ctx = { trx: this.tenantDb.trx(), auth: user };
     if (object.deployment_status === 'in_development' && !ctx.auth.isAdmin) return false;
     return (
       (await this.permissions.can('read', { id: object.id }, ctx)) &&

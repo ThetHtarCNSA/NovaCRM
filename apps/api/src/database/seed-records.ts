@@ -1,6 +1,7 @@
-import type { Transaction } from 'kysely';
+import { tenantToday } from '@novacrm/shared';
+import type { Insertable, Transaction } from 'kysely';
 import { insertRecords } from '../modules/records/record-store';
-import type { Database } from './database';
+import type { ActivitiesTable, Database } from './database';
 
 /**
  * Sample records of the demo tenant (LOCAL DEVELOPMENT ONLY), like the UI
@@ -400,5 +401,96 @@ export async function seedSampleRecords(
     );
     counts.Opportunity = OPPORTUNITIES.length;
   }
+  const activities = await seedActivities(trx, tenantId, owners);
+  if (activities > 0) counts.Activity = activities;
   return counts;
+}
+
+/** ToDos and events around today (skipped when the tenant has any). */
+async function seedActivities(
+  trx: Transaction<Database>,
+  tenantId: string,
+  owners: Owners,
+): Promise<number> {
+  const existing = await trx
+    .selectFrom('activities')
+    .select('id')
+    .where('tenant_id', '=', tenantId)
+    .executeTakeFirst();
+  if (existing) return 0;
+  const records = await trx
+    .selectFrom('records')
+    .select(['id', 'name'])
+    .where('tenant_id', '=', tenantId)
+    .where('is_deleted', '=', false)
+    .execute();
+  // null when an admin renamed or deleted the sample record.
+  const idOf = (name: string) => records.find((r) => r.name === name)?.id ?? null;
+  const DAY = 86_400_000;
+  const day = (offset: number) => tenantToday(new Date(Date.now() + offset * DAY));
+  const common = {
+    tenant_id: tenantId,
+    assignee_id: owners.admin,
+    created_by: owners.admin,
+    updated_by: owners.admin,
+  };
+  const task = (
+    subject: string,
+    dueDate: string | null,
+    more: Partial<Insertable<ActivitiesTable>> = {},
+  ): Insertable<ActivitiesTable> => ({
+    ...common,
+    kind: 'task',
+    subject,
+    description: '',
+    status: 'not_started',
+    priority: 'normal',
+    due_date: dueDate,
+    ...more,
+  });
+  const event = (
+    subject: string,
+    times: Partial<Insertable<ActivitiesTable>>,
+  ): Insertable<ActivitiesTable> => ({
+    ...common,
+    kind: 'event',
+    subject,
+    description: '',
+    all_day: false,
+    location: '',
+    ...times,
+  });
+  const rows = [
+    task('見積書を送付する', day(-2), {
+      related_id: idOf('基幹システム刷新'),
+      who_id: idOf('山田 太一'),
+      priority: 'high',
+    }),
+    task('契約条件を確認する', day(0), { related_id: idOf('クラウド移行支援') }),
+    task('導入事例の資料を準備する', day(5), { who_id: idOf('佐藤 美咲') }),
+    task('新規リードに電話する', day(3), {
+      who_id: idOf('松本 拓也'),
+      assignee_id: owners.rep,
+    }),
+    task('提案書を送付する', day(-7), {
+      related_id: idOf('基幹システム刷新'),
+      status: 'completed',
+      completed_at: new Date(Date.now() - 7 * DAY),
+    }),
+    event('定例打ち合わせ', {
+      who_id: idOf('山田 太一'),
+      start_at: `${day(2)}T10:00:00+09:00`,
+      end_at: `${day(2)}T11:00:00+09:00`,
+      location: 'オンライン',
+    }),
+    event('IT 展示会', {
+      related_id: idOf('株式会社さくらテクノロジー'),
+      all_day: true,
+      start_date: day(10),
+      end_date: day(11),
+      location: '東京ビッグサイト',
+    }),
+  ];
+  await trx.insertInto('activities').values(rows).execute();
+  return rows.length;
 }

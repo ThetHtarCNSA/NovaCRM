@@ -52,11 +52,15 @@ export function PermissionMatrix({ profiles, initial }: Props) {
 
   const [saved, setSaved] = useState(initial);
   const [rows, setRows] = useState<ObjectPermissionRow[]>(initial?.permissions ?? []);
+  const [editActivities, setEditActivities] = useState(initial?.profile.editActivities ?? false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<Status | null>(null);
 
-  const dirty = saved !== null && JSON.stringify(rows) !== JSON.stringify(saved.permissions);
+  const activitiesChanged = saved !== null && editActivities !== saved.profile.editActivities;
+  const dirty =
+    saved !== null &&
+    (activitiesChanged || JSON.stringify(rows) !== JSON.stringify(saved.permissions));
   const editable = saved?.editable ?? false;
   const busy = loading || saving;
 
@@ -81,6 +85,7 @@ export function PermissionMatrix({ profiles, initial }: Props) {
     if (result.ok) {
       setSaved(result.data);
       setRows(result.data.permissions);
+      setEditActivities(result.data.profile.editActivities);
     } else {
       showError(result.error.code, result.error.message);
     }
@@ -100,7 +105,10 @@ export function PermissionMatrix({ profiles, initial }: Props) {
     setSaving(true);
     setStatus(null);
     // Only the changed rows: objects deleted meanwhile do not fail the save.
-    const body = changedPermissionRows(saved.permissions, rows);
+    const body = {
+      ...changedPermissionRows(saved.permissions, rows),
+      ...(activitiesChanged ? { editActivities } : {}),
+    };
     const result = await apiRequest<ProfileObjectPermissions>(
       'PUT',
       `/profiles/${saved.profile.id}/object-permissions`,
@@ -110,6 +118,7 @@ export function PermissionMatrix({ profiles, initial }: Props) {
     if (result.ok) {
       setSaved(result.data);
       setRows(result.data.permissions);
+      setEditActivities(result.data.profile.editActivities);
       setStatus({ kind: 'success', text: t('saved') });
     } else {
       showError(result.error.code, result.error.message);
@@ -199,6 +208,25 @@ export function PermissionMatrix({ profiles, initial }: Props) {
             })}
           </tbody>
         </table>
+        <div className="flex flex-col gap-1.5 px-3 py-3" data-testid="general-permissions">
+          <h2 className="m-0 text-sm font-bold">{t('general')}</h2>
+          <label className="flex items-start gap-2 text-sm">
+            <Checkbox
+              className="mt-0.5 size-[18px]"
+              checked={editActivities}
+              disabled={!editable || busy}
+              onCheckedChange={(checked) => {
+                setStatus(null);
+                setEditActivities(checked === true);
+              }}
+              aria-describedby="edit-activities-hint"
+            />
+            <span className="font-semibold">{t('editActivities')}</span>
+          </label>
+          <p id="edit-activities-hint" className="m-0 pl-[26px] text-[13px] text-muted-foreground">
+            {t('editActivitiesHint')}
+          </p>
+        </div>
         {editable && (
           <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#E5E5E5] px-3 py-3">
             {dirty && <span className="text-[13px] text-[#92400E]">{t('unsaved')}</span>}

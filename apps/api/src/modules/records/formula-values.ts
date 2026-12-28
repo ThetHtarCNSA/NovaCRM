@@ -1,7 +1,6 @@
 import {
   type CheckFormulaResult,
   checkFormula,
-  DEFAULT_TIME_ZONE,
   type DisplayOptions,
   evaluateCheckedFormula,
   type FieldPathResolver,
@@ -12,6 +11,7 @@ import {
   type RecordFieldValue,
   type RecordLocale,
   SYSTEM_FIELDS,
+  tenantTimeZone,
 } from '@novacrm/shared';
 import { type Selectable, sql, type Transaction } from 'kysely';
 import type { Database, RecordsTable } from '../../database/database';
@@ -187,7 +187,7 @@ export class FormulaValues {
           blankHandling: meta.blankHandling,
           decimalPlaces: meta.decimalPlaces,
           now: this.now,
-          timeZone: DEFAULT_TIME_ZONE,
+          timeZone: tenantTimeZone(),
           checkedCache: this.checkedCache,
           parentRecord: (path) => this.walk(record, path)?.values ?? null,
         })
