@@ -1,8 +1,8 @@
 'use client';
 
-import type { FieldDetail, FieldReference } from '@novacrm/shared';
+import type { FieldDetail, FieldListViewUsage, FieldReference } from '@novacrm/shared';
 import { useLocale, useTranslations } from 'next-intl';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -30,6 +30,7 @@ const dangerButtonClass =
 /**
  * Delete custom field. A 409 FIELD_IN_USE lists the formula and roll-up
  * summary fields that still use it (they must be changed or deleted first).
+ * List views do not block it: they are listed before, with what changes.
  */
 export function DeleteFieldDialog({ objectApiName, field, open, onOpenChange, onDeleted }: Props) {
   const t = useTranslations('FieldDetail');
@@ -40,10 +41,27 @@ export function DeleteFieldDialog({ objectApiName, field, open, onOpenChange, on
   const [error, setError] = useState<string | null>(null);
   const [references, setReferences] = useState<FieldReference[]>([]);
 
+  const path = `/metadata/objects/${encodeURIComponent(objectApiName)}/fields/${encodeURIComponent(field.apiName)}`;
+  /** null while loading; 'failed' = could not be checked (the delete stays possible). */
+  const [listViews, setListViews] = useState<FieldListViewUsage[] | 'failed' | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    let stale = false;
+    void apiRequest<FieldListViewUsage[]>('GET', `${path}/list-views`, { locale }).then(
+      (result) => {
+        if (!stale) setListViews(result.ok ? result.data : 'failed');
+      },
+    );
+    return () => {
+      stale = true;
+    };
+  }, [open, path, locale]);
+
   function reset(next: boolean) {
     if (!next) {
       setError(null);
       setReferences([]);
+      setListViews(null);
     }
     onOpenChange(next);
   }
@@ -53,11 +71,7 @@ export function DeleteFieldDialog({ objectApiName, field, open, onOpenChange, on
     if (pending) return;
     setPending(true);
     setError(null);
-    const result = await apiRequest<null>(
-      'DELETE',
-      `/metadata/objects/${encodeURIComponent(objectApiName)}/fields/${encodeURIComponent(field.apiName)}`,
-      { locale },
-    );
+    const result = await apiRequest<null>('DELETE', path, { locale });
     setPending(false);
     if (result.ok) {
       onDeleted();
@@ -82,6 +96,31 @@ export function DeleteFieldDialog({ objectApiName, field, open, onOpenChange, on
               {t('deleteWarning', { label, apiName: field.apiName })}
             </DialogDescription>
           </DialogHeader>
+          {listViews === null && (
+            <p className="m-0 text-[13px] text-muted-foreground">{t('listViewsChecking')}</p>
+          )}
+          {listViews === 'failed' && (
+            <p className="m-0 text-[13px] text-[#92400E]">{t('listViewsUnknown')}</p>
+          )}
+          {Array.isArray(listViews) && listViews.length > 0 && (
+            <div
+              data-testid="delete-field-list-views"
+              className="rounded-md border border-[#FCD34D] bg-[#FFFBEB] px-3 py-2 text-[13px] text-[#92400E]"
+            >
+              <p className="m-0 font-semibold">{t('listViewsWarning')}</p>
+              <ul className="m-0 mt-1 max-h-40 list-disc overflow-y-auto pl-5">
+                {listViews.map((v) => (
+                  <li key={v.id}>
+                    {v.shared
+                      ? t('listViewShared', { name: v.name })
+                      : t('listViewOwned', { name: v.name, owner: v.ownerName })}
+                    {' — '}
+                    {t(v.inFilter ? 'listViewInFilter' : 'listViewInColumn')}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {error && (
             <div
               role="alert"
@@ -111,7 +150,11 @@ export function DeleteFieldDialog({ objectApiName, field, open, onOpenChange, on
             <button type="button" className={buttonClass} onClick={() => reset(false)}>
               {tCommon('cancel')}
             </button>
-            <button type="submit" className={dangerButtonClass} disabled={pending}>
+            <button
+              type="submit"
+              className={dangerButtonClass}
+              disabled={pending || listViews === null}
+            >
               {pending ? t('deleting') : t('delete')}
             </button>
           </DialogFooter>

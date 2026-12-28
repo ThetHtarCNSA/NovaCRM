@@ -1,6 +1,7 @@
 'use client';
 
 import type {
+  ListView,
   RecordDetail,
   RecordListResponse,
   RecordObjectDescribe,
@@ -18,12 +19,15 @@ import {
   tableClass,
 } from '@/components/setup/styles';
 import { Link, useRouter } from '@/i18n/navigation';
+import { apiRequest } from '@/lib/api-error';
 import { takeFlashMessage } from '@/lib/flash-message';
 import { localizedLabel, localizedPlural } from '@/lib/labels';
+import { type CurrentListView, effectiveSort, viewColumns } from '@/lib/list-view';
 import { canCreateRelated } from '@/lib/record-detail';
 import {
   type ListState,
   listHrefAt,
+  listViewsPath,
   nextPageState,
   objectListPath,
   pageNumber,
@@ -35,15 +39,24 @@ import {
 import { DeleteRecordDialog } from './delete-record-dialog';
 import { HelpTip } from './help-tip';
 import { RecordFormDialog } from './form/record-form-dialog';
+import { ListViewMenu } from './list/list-view-menu';
 import { ObjectIcon } from './object-icon';
 import { RecordCell } from './record-cell';
 
 type Props = {
   describe: RecordObjectDescribe;
   state: ListState;
-  page: RecordListResponse;
-  /** The URL's list settings were refused, so the first page is shown. */
-  reset: boolean;
+  /** null when the list view cannot be shown (`views.current.view.status`). */
+  page: RecordListResponse | null;
+  /** The URL's settings were refused (first page shown) or its view is gone (all records shown). */
+  notice: 'invalidState' | 'missingView' | null;
+  /** The view selector (object lists only). */
+  views?: {
+    list: ListView[];
+    current: CurrentListView;
+    /** The view was chosen now: save it as the one used last. */
+    remember: boolean;
+  };
   /** 「すべて表示」 of a related list: only the children of `parent`, with the list's columns. */
   related?: { info: RelatedListInfo; parent: { objectApiName: string; id: string; name: string } };
 };
@@ -53,7 +66,7 @@ type Props = {
  * columns from the page layout, row Edit / Delete, 前へ / 次へ. Buttons only
  * appear with the matching object permission (the API enforces it too).
  */
-export function RecordListView({ describe, state, page, reset, related }: Props) {
+export function RecordListView({ describe, state, page, notice, views, related }: Props) {
   const t = useTranslations('RecordList');
   const locale = useLocale();
   const router = useRouter();
@@ -62,7 +75,7 @@ export function RecordListView({ describe, state, page, reset, related }: Props)
   const [form, setForm] = useState<{ recordId: string | null } | null>(null);
   const [deleting, setDeleting] = useState<RecordDetail | null>(null);
   const [status, setStatus] = useState<Status | null>(
-    reset ? { kind: 'error', text: t('invalidState') } : null,
+    notice ? { kind: 'error', text: t(notice) } : null,
   );
 
   // A message from the previous page (e.g. the record page after 削除).
@@ -72,14 +85,27 @@ export function RecordListView({ describe, state, page, reset, related }: Props)
     if (flash) setStatus({ kind: 'success', text: flash });
   }, []);
 
+  const remember = views?.remember ? { view: state.view, display: state.display } : null;
+  const rememberBody = remember && JSON.stringify(remember);
+  useEffect(() => {
+    if (!rememberBody) return;
+    // Best effort: a failure only means the next visit opens another view.
+    void apiRequest<null>('PUT', `${listViewsPath(describe.apiName)}/last`, {
+      locale,
+      body: JSON.parse(rememberBody) as unknown,
+    });
+  }, [describe.apiName, locale, rememberBody]);
+
   const { permissions } = describe;
-  const columns = (related?.info.columns ?? describe.listColumns).flatMap((name) => {
-    const field = describe.fields.find((f) => f.apiName === name);
-    return field ? [field] : [];
-  });
+  const view = views?.current.view ?? null;
+  const sort = effectiveSort(state, view);
+  const columns = viewColumns(
+    related ? { ...describe, listColumns: related.info.columns } : describe,
+    view,
+  );
   const hasActions = permissions.edit || permissions.delete;
   const previous = previousPageState(state);
-  const next = page.nextCursor ? nextPageState(state, page.nextCursor) : null;
+  const next = page?.nextCursor ? nextPageState(state, page.nextCursor) : null;
   const path = related
     ? relatedListPath(
         related.parent.objectApiName,
@@ -110,11 +136,20 @@ export function RecordListView({ describe, state, page, reset, related }: Props)
         <ObjectIcon describe={describe} />
         <div className="flex-[1_1_200px]">
           <div className="text-xs text-[#5C5C5C]" data-testid="record-count">
-            {t('count', { count: page.totalCount })}
+            {page ? t('count', { count: page.totalCount }) : '—'}
           </div>
           <h1 className="m-0 text-xl font-bold">
             {related ? localizedLabel(related.info, locale) : localizedPlural(describe, locale)}
           </h1>
+          {views && (
+            <ListViewMenu
+              describe={describe}
+              state={state}
+              views={views.list}
+              current={views.current}
+              onMessage={(text) => setStatus({ kind: 'success', text })}
+            />
+          )}
         </div>
         <form role="search" onSubmit={onSearch} className="flex gap-2">
           <input
@@ -143,118 +178,133 @@ export function RecordListView({ describe, state, page, reset, related }: Props)
 
       <StatusMessage status={status} />
 
-      <section className={`${cardClass} relative overflow-x-auto`}>
-        <table className={`${tableClass} min-w-[640px]`} data-testid="record-table">
-          <thead>
-            <tr>
-              {columns.map((field) => {
-                const label = localizedLabel(field, locale);
-                const active = state.sort === field.apiName;
-                return (
-                  <th
-                    key={field.apiName}
-                    scope="col"
-                    aria-sort={
-                      active ? (state.dir === 'asc' ? 'ascending' : 'descending') : undefined
-                    }
-                    data-testid={`column-${field.apiName}`}
-                  >
-                    {field.sortable ? (
-                      <Link
-                        href={href(sortState(state, field.apiName))}
-                        className="inline-flex items-center gap-1 hover:text-primary"
-                        aria-label={t('sortBy', { label })}
-                      >
-                        {label}
-                        <span aria-hidden="true" className="text-[10px]">
-                          {active ? (state.dir === 'asc' ? '▲' : '▼') : ''}
-                        </span>
-                        {active && (
-                          <span className="sr-only">
-                            {state.dir === 'asc' ? t('sortedAsc') : t('sortedDesc')}
-                          </span>
-                        )}
-                      </Link>
-                    ) : field.type === 'formula' ? (
-                      <span className="inline-flex items-center gap-1">
-                        {label}
-                        <HelpTip
-                          id={`column-tip-${field.apiName}`}
-                          text={t('formulaNotSortable')}
-                        />
-                      </span>
-                    ) : (
-                      label
-                    )}
-                  </th>
-                );
-              })}
-              {hasActions && (
-                <th scope="col" className="w-36">
-                  <span className="sr-only">{t('actions')}</span>
-                </th>
-              )}
-            </tr>
-          </thead>
-          <tbody>
-            {page.records.length === 0 && (
+      {page === null && view && view.status !== 'ok' && (
+        <section
+          className={`${cardClass} px-5 py-8 text-center text-sm`}
+          role="alert"
+          data-testid="list-view-problem"
+        >
+          <p className="m-0 font-semibold">{t(`viewProblem.${view.status}`)}</p>
+          <p className="m-0 mt-1.5 text-muted-foreground">
+            {t(view.editable ? 'viewProblemEdit' : 'viewProblemAsk')}
+          </p>
+        </section>
+      )}
+
+      {page && (
+        <section className={`${cardClass} relative overflow-x-auto`}>
+          <table className={`${tableClass} min-w-[640px]`} data-testid="record-table">
+            <thead>
               <tr>
-                <td
-                  colSpan={columns.length + (hasActions ? 1 : 0)}
-                  className="py-8 text-center text-muted-foreground"
-                  data-testid="record-empty"
-                >
-                  {state.q ? t('noMatch') : t('empty')}
-                </td>
-              </tr>
-            )}
-            {page.records.map((record) => (
-              <tr key={record.id} data-testid="record-row">
                 {columns.map((field) => {
-                  const content = (
-                    <RecordCell objectApiName={describe.apiName} record={record} field={field} />
-                  );
-                  return field.isNameField ? (
-                    <th key={field.apiName} scope="row" className="font-semibold">
-                      {content}
+                  const label = localizedLabel(field, locale);
+                  const active = sort?.field === field.apiName;
+                  return (
+                    <th
+                      key={field.apiName}
+                      scope="col"
+                      aria-sort={
+                        active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined
+                      }
+                      data-testid={`column-${field.apiName}`}
+                    >
+                      {field.sortable ? (
+                        <Link
+                          href={href(sortState(state, field.apiName, sort))}
+                          className="inline-flex items-center gap-1 hover:text-primary"
+                          aria-label={t('sortBy', { label })}
+                        >
+                          {label}
+                          <span aria-hidden="true" className="text-[10px]">
+                            {active ? (sort.dir === 'asc' ? '▲' : '▼') : ''}
+                          </span>
+                          {active && (
+                            <span className="sr-only">
+                              {sort.dir === 'asc' ? t('sortedAsc') : t('sortedDesc')}
+                            </span>
+                          )}
+                        </Link>
+                      ) : field.type === 'formula' ? (
+                        <span className="inline-flex items-center gap-1">
+                          {label}
+                          <HelpTip
+                            id={`column-tip-${field.apiName}`}
+                            text={t('formulaNotSortable')}
+                          />
+                        </span>
+                      ) : (
+                        label
+                      )}
                     </th>
-                  ) : (
-                    <td key={field.apiName}>{content}</td>
                   );
                 })}
                 {hasActions && (
-                  <td>
-                    <div
-                      className="flex justify-end gap-1.5"
-                      role="group"
-                      aria-label={t('rowActions', { name: record.name })}
-                    >
-                      {permissions.edit && (
-                        <button
-                          type="button"
-                          className={smallButtonClass}
-                          onClick={() => setForm({ recordId: record.id })}
-                        >
-                          {t('edit')}
-                        </button>
-                      )}
-                      {permissions.delete && (
-                        <button
-                          type="button"
-                          className={`${smallButtonClass} text-destructive`}
-                          onClick={() => setDeleting(record)}
-                        >
-                          {t('delete')}
-                        </button>
-                      )}
-                    </div>
-                  </td>
+                  <th scope="col" className="w-36">
+                    <span className="sr-only">{t('actions')}</span>
+                  </th>
                 )}
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
+            </thead>
+            <tbody>
+              {page.records.length === 0 && (
+                <tr>
+                  <td
+                    colSpan={columns.length + (hasActions ? 1 : 0)}
+                    className="py-8 text-center text-muted-foreground"
+                    data-testid="record-empty"
+                  >
+                    {state.q || view || state.view === 'recent' ? t('noMatch') : t('empty')}
+                  </td>
+                </tr>
+              )}
+              {page.records.map((record) => (
+                <tr key={record.id} data-testid="record-row">
+                  {columns.map((field) => {
+                    const content = (
+                      <RecordCell objectApiName={describe.apiName} record={record} field={field} />
+                    );
+                    return field.isNameField ? (
+                      <th key={field.apiName} scope="row" className="font-semibold">
+                        {content}
+                      </th>
+                    ) : (
+                      <td key={field.apiName}>{content}</td>
+                    );
+                  })}
+                  {hasActions && (
+                    <td>
+                      <div
+                        className="flex justify-end gap-1.5"
+                        role="group"
+                        aria-label={t('rowActions', { name: record.name })}
+                      >
+                        {permissions.edit && (
+                          <button
+                            type="button"
+                            className={smallButtonClass}
+                            onClick={() => setForm({ recordId: record.id })}
+                          >
+                            {t('edit')}
+                          </button>
+                        )}
+                        {permissions.delete && (
+                          <button
+                            type="button"
+                            className={`${smallButtonClass} text-destructive`}
+                            onClick={() => setDeleting(record)}
+                          >
+                            {t('delete')}
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
 
       {(previous || next) && (
         <nav aria-label={t('pagination')} className="flex items-center justify-end gap-3 text-sm">

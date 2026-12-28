@@ -2,6 +2,7 @@ import type {
   ActivityListResponse,
   ActivitySection,
   AttachmentListResponse,
+  ListViewsResponse,
   NoteListResponse,
   RecordDetail,
   RecordHistoryResponse,
@@ -43,6 +44,10 @@ const fetchDescribe = cache((apiName: string, locale: string): Promise<RecordObj
 /** GET /records/:object/describe, cached per request (metadata and page share it). */
 export const loadDescribe = (apiName: string, locale: string): Promise<RecordObjectDescribe> =>
   orNotFound(() => fetchDescribe(apiName, locale));
+
+/** The list views the user can choose, and the one used last. */
+export const loadListViews = (apiName: string, locale: string): Promise<ListViewsResponse> =>
+  orNotFound(() => apiGet<ListViewsResponse>(`${objectPath(apiName)}/list-views`, locale));
 
 /**
  * One page of GET /records/:object. Returns null when the API refuses the

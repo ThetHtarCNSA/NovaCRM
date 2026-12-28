@@ -56,6 +56,7 @@ const profiles: ProfileSummary[] = [
     isAdmin: true,
     isSystem: true,
     editActivities: false,
+    exportData: false,
   },
   {
     id: P_STANDARD,
@@ -66,6 +67,7 @@ const profiles: ProfileSummary[] = [
     isAdmin: false,
     isSystem: true,
     editActivities: false,
+    exportData: false,
   },
   {
     id: P_READONLY,
@@ -76,6 +78,7 @@ const profiles: ProfileSummary[] = [
     isAdmin: false,
     isSystem: true,
     editActivities: false,
+    exportData: false,
   },
   {
     id: P_CUSTOM,
@@ -86,6 +89,7 @@ const profiles: ProfileSummary[] = [
     isAdmin: false,
     isSystem: false,
     editActivities: false,
+    exportData: false,
   },
 ];
 

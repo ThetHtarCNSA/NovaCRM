@@ -41,12 +41,17 @@ export default async function RelatedListPage({ params, searchParams }: Props) {
       locale,
     );
 
-  let state = parseListState(await searchParams);
+  // A related list has no list views.
+  let state: ListState = {
+    ...parseListState(await searchParams),
+    view: null,
+    display: 'table',
+  };
   let page = await load(state);
   let reset = false;
   if (!page) {
     // Outdated cursor or a sort the API refuses: show the first page instead.
-    state = { q: state.q, sort: null, dir: 'desc', cursors: [], skip: 0 };
+    state = { ...state, sort: null, dir: 'desc', cursors: [], skip: 0 };
     page = await load(state);
     reset = true;
   }
@@ -59,7 +64,7 @@ export default async function RelatedListPage({ params, searchParams }: Props) {
       describe={describe}
       state={state}
       page={page}
-      reset={reset}
+      notice={reset ? 'invalidState' : null}
       related={{ info: page.relatedList, parent }}
     />
   );
