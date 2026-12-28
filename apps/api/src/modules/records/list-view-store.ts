@@ -10,7 +10,8 @@ import {
 import { type RawBuilder, type Selectable, type Transaction } from 'kysely';
 import type { AuthContext } from '../../common/http';
 import type { Database, ListViewsTable } from '../../database/database';
-import { type CheckedCondition, filterSql } from './filter-sql';
+import { loadDateContext } from '../tenants/date-context';
+import { type CheckedCondition, conditionSql, filterSql } from './filter-sql';
 import type { RecordField } from './record-fields';
 
 type Trx = Transaction<Database>;
@@ -122,6 +123,15 @@ export async function resolveListView(
         ? 'no_access'
         : 'ok';
 
+  let where: RawBuilder<boolean> | null = null;
+  if (status === 'ok' && logic.ok && checked.length > 0) {
+    const dates = await loadDateContext(scope.trx);
+    where = filterSql(
+      logic.node,
+      checked.map((c) => conditionSql(c, dates)),
+    );
+  }
+
   const sort = visible(row.sort_field_id);
   return {
     view: {
@@ -142,7 +152,7 @@ export async function resolveListView(
         sumField: visible(row.kanban_sum_field_id)?.apiName ?? null,
       },
     },
-    where: status === 'ok' && logic.ok ? filterSql(logic.node, checked) : null,
+    where,
   };
 }
 

@@ -1,4 +1,5 @@
 import {
+  type DateContext,
   type FilterLogicNode,
   type FilterOperator,
   filterValueKind,
@@ -8,11 +9,11 @@ import {
 } from '@novacrm/shared';
 import { type RawBuilder, sql } from 'kysely';
 import type { RecordField } from './record-fields';
-import { containsPattern, textExpr } from './record-query';
+import { containsPattern, type RecordAlias, textExpr } from './record-query';
 
 /*
  * Checked filter conditions (packages/shared/src/filters.ts) as SQL over
- * `records as r`. Values are always bound parameters. Every condition is true
+ * `records as r` (or p: the parent of a report's row). Values are always bound parameters. Every condition is true
  * or false, never null: "not equal" and "does not contain" include blank
  * values, the other comparisons do not (Salesforce).
  *
@@ -27,7 +28,7 @@ export interface CheckedCondition {
   values: string[];
 }
 
-type Comparison = 'eq' | 'lt' | 'gt' | 'lte' | 'gte';
+export type Comparison = 'eq' | 'lt' | 'gt' | 'lte' | 'gte';
 
 const POSITIVE: Partial<Record<FilterOperator, FilterOperator>> = {
   neq: 'eq',
@@ -37,9 +38,14 @@ const POSITIVE: Partial<Record<FilterOperator, FilterOperator>> = {
 
 const SQL_OPERATOR = { eq: sql`=`, lt: sql`<`, gt: sql`>`, lte: sql`<=`, gte: sql`>=` };
 
-export function conditionSql({ field, operator, values }: CheckedCondition): RawBuilder<boolean> {
+/** `dates`: what relative dates (今月 …) mean now, from loadDateContext(). */
+export function conditionSql(
+  { field, operator, values }: CheckedCondition,
+  dates: DateContext,
+  row: RecordAlias = 'r',
+): RawBuilder<boolean> {
   const positive = POSITIVE[operator];
-  const matches = sql<boolean>`coalesce(${positiveSql(field, positive ?? operator, values)}, false)`;
+  const matches = sql<boolean>`coalesce(${positiveSql(field, positive ?? operator, values, dates, row)}, false)`;
   return positive ? sql<boolean>`(not ${matches})` : matches;
 }
 
@@ -47,26 +53,28 @@ function positiveSql(
   field: RecordField,
   operator: FilterOperator,
   values: string[],
+  dates: DateContext,
+  row: RecordAlias,
 ): RawBuilder<boolean> {
-  const text = textExpr(field);
+  const text = textExpr(field, row);
   if (operator === 'blank') return sql<boolean>`(coalesce(${text}, '') = '')`;
   const value = values[0]!;
   const comparison = operator as Comparison;
   switch (filterValueKind(field.type)) {
     case 'number':
-      return sql<boolean>`((${text})::numeric ${SQL_OPERATOR[comparison]} ${value}::numeric)`;
+      return numberSql(sql`(${text})::numeric`, comparison, value);
     case 'time':
       return sql<boolean>`((${text})::time ${SQL_OPERATOR[comparison]} ${value}::time)`;
     case 'date': {
-      const { from, to } = resolveDateRange(value)!;
+      const { from, to } = resolveDateRange(value, dates)!;
       return rangeSql(sql`(${text})::date`, comparison, sql`${from}::date`, sql`(${to}::date + 1)`);
     }
     case 'datetime': {
       // The days in the tenant's time zone.
-      const { from, to } = resolveDateRange(value)!;
+      const { from, to } = resolveDateRange(value, dates)!;
       const zone = tenantTimeZone();
       return rangeSql(
-        field.systemColumn ? sql.ref(`r.${field.systemColumn}`) : sql`(${text})::timestamptz`,
+        field.systemColumn ? sql.ref(`${row}.${field.systemColumn}`) : sql`(${text})::timestamptz`,
         comparison,
         sql`(${from}::date::timestamp at time zone ${zone})`,
         sql`((${to}::date + 1)::timestamp at time zone ${zone})`,
@@ -77,10 +85,19 @@ function positiveSql(
     case 'picklist':
       return sql<boolean>`(${text} = any(${values}::text[]))`;
     case 'multi_picklist':
-      return sql<boolean>`((r.data -> ${field.apiName}) ?| ${values}::text[])`;
+      return sql<boolean>`((${sql.ref(`${row}.data`)} -> ${field.apiName}) ?| ${values}::text[])`;
     default:
-      return referenceOrText(field, text, (expr) => textSql(expr, operator, value));
+      return referenceOrText(field, row, text, (expr) => textSql(expr, operator, value));
   }
+}
+
+/** Also for numbers that are not fields (a report's number of children). */
+export function numberSql(
+  expr: RawBuilder<unknown>,
+  operator: Comparison,
+  value: string,
+): RawBuilder<boolean> {
+  return sql<boolean>`(${expr} ${SQL_OPERATOR[operator]} ${value}::numeric)`;
 }
 
 /** Compares with the days from `start` until before `end`. */
@@ -121,6 +138,7 @@ function textSql(
 /** Lookups compare the related record's name, or the user's name (in either order). */
 function referenceOrText(
   field: RecordField,
+  row: RecordAlias,
   text: RawBuilder<string | null>,
   compare: (expr: RawBuilder<unknown>) => RawBuilder<boolean>,
 ): RawBuilder<boolean> {
@@ -129,24 +147,27 @@ function referenceOrText(
     const first = compare(sql`concat_ws(' ', u.first_name, u.last_name)`);
     return sql<boolean>`exists (
       select 1 from users u
-      where u.id = ${sql.ref(`r.${field.systemColumn}`)} and (${last} or ${first})
+      where u.id = ${sql.ref(`${row}.${field.systemColumn}`)} and (${last} or ${first})
     )`;
   }
   if (field.relatedObjectId) {
-    return sql<boolean>`exists (
-      select 1 from records rr
-      where rr.id = (${text})::uuid and not rr.is_deleted and ${compare(sql`rr.name`)}
-    )`;
+    // Not correlated: the matching records are looked up once, not for every row
+    // (under RLS the cast would keep PostgreSQL from using the primary key).
+    return sql<boolean>`((${text})::uuid in (
+      select rr.id from records rr
+      where rr.object_id = ${field.relatedObjectId}::uuid and not rr.is_deleted
+        and ${compare(sql`rr.name`)}
+    ))`;
   }
   return compare(text);
 }
 
-/** The whole filter; null when it has no conditions. */
+/** The whole filter, from the SQL of its conditions; null when it has none. */
 export function filterSql(
   node: FilterLogicNode,
-  conditions: readonly CheckedCondition[],
+  conditions: readonly RawBuilder<boolean>[],
 ): RawBuilder<boolean> | null {
-  if (node.type === 'condition') return conditionSql(conditions[node.index]!);
+  if (node.type === 'condition') return conditions[node.index]!;
   const parts = node.children.flatMap((child) => filterSql(child, conditions) ?? []);
   if (parts.length === 0) return null;
   return sql<boolean>`(${sql.join(parts, node.type === 'and' ? sql` and ` : sql` or `)})`;

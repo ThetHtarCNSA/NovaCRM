@@ -3,6 +3,7 @@
 import { useTranslations } from 'next-intl';
 import { Link, usePathname } from '@/i18n/navigation';
 import {
+  SETUP_FISCAL_YEAR_PATH,
   SETUP_NAVIGATION_PATH,
   SETUP_OBJECTS_PATH,
   SETUP_PERMISSIONS_PATH,
@@ -10,7 +11,7 @@ import {
 } from '@/lib/auth-paths';
 import { cn } from '@/lib/utils';
 
-/** Left menu of Setup (prototype order: Object Manager, Users, Roles & Permissions), then Navigation. */
+/** Left menu of Setup (prototype order: Object Manager, Users, Roles & Permissions), then Navigation and Fiscal Year. */
 export function SetupNav() {
   const t = useTranslations('Setup');
   const pathname = usePathname();
@@ -19,6 +20,7 @@ export function SetupNav() {
     { href: SETUP_USERS_PATH, label: t('users') },
     { href: SETUP_PERMISSIONS_PATH, label: t('permissions') },
     { href: SETUP_NAVIGATION_PATH, label: t('navigation') },
+    { href: SETUP_FISCAL_YEAR_PATH, label: t('fiscalYear') },
   ];
 
   return (

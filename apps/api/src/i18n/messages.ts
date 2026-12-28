@@ -61,6 +61,14 @@ const ja = {
   LIST_VIEW_LIMIT: '作成できるリストビューは1つのオブジェクトにつき{max}個までです。',
   EXPORT_TOO_MANY_ROWS:
     'エクスポートできるのは{max}件までです（現在{count}件）。条件で絞り込んでから再試行してください。',
+  REPORT_NEEDS_FIX:
+    'このレポートで使用している項目が削除されています。レポートを修正してください。',
+  REPORT_NO_ACCESS: 'このレポートには、参照権限のない項目が含まれているため表示できません。',
+  REPORT_LIMIT: '作成できる非公開レポートは{max}個までです。',
+  REPORT_TOO_MANY_GROUPS:
+    'グループが{max}個を超えています。グループ化する項目を変更するか、条件で絞り込んでください。',
+  REPORT_TIMEOUT:
+    'レポートの集計に時間がかかりすぎたため中止しました。条件で絞り込んでから再試行してください。',
   RECORD_DELETED: '「{name}」を削除しました。',
   RECORD_HISTORY_CREATED: '作成されました。',
   ATTACHMENT_TOO_LARGE: 'ファイルサイズは{max}MB以下にしてください。',
@@ -256,6 +264,13 @@ const en: Record<MessageKey, string> = {
   LIST_VIEW_NEEDS_FIX: 'A filter of this list view uses a deleted field. Please fix the filter.',
   LIST_VIEW_NO_ACCESS:
     'This list view cannot be shown because a filter uses a field you do not have access to.',
+  REPORT_NEEDS_FIX: 'A field this report uses was deleted. Please fix the report.',
+  REPORT_NO_ACCESS:
+    'This report cannot be shown because it uses a field you do not have access to.',
+  REPORT_LIMIT: 'You can create at most {max} private reports.',
+  REPORT_TOO_MANY_GROUPS:
+    'There are more than {max} groups. Group by another field or filter the report.',
+  REPORT_TIMEOUT: 'The report took too long and was stopped. Filter the report and try again.',
   LIST_VIEW_LIMIT: 'You can create at most {max} list views per object.',
   EXPORT_TOO_MANY_ROWS:
     'At most {max} records can be exported (now {count}). Filter the list and try again.',

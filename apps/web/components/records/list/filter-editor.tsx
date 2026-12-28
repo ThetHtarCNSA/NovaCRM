@@ -7,6 +7,10 @@ import {
   filterOperatorsOf,
   filterValueKind,
   needsFilterValue,
+  parseRelativeDate,
+  RELATIVE_DATES,
+  RELATIVE_DAY_COUNTS,
+  RELATIVE_DAYS_MAX,
   type RecordDescribeField,
 } from '@novacrm/shared';
 import { useLocale, useTranslations } from 'next-intl';
@@ -254,7 +258,10 @@ function ValueInput({ field, values, disabled, onChange }: ValueProps) {
       </div>
     );
   }
-  const type = kind === 'date' || kind === 'datetime' ? 'date' : kind === 'time' ? 'time' : 'text';
+  if (kind === 'date' || kind === 'datetime') {
+    return <DateValueInput value={values[0] ?? ''} disabled={disabled} onChange={onChange} />;
+  }
+  const type = kind === 'time' ? 'time' : 'text';
   return (
     <input
       {...common}
@@ -266,5 +273,66 @@ function ValueInput({ field, values, disabled, onChange }: ValueProps) {
       autoComplete="off"
       onChange={(e) => onChange([e.target.value])}
     />
+  );
+}
+
+/** A date, or a relative one: 今月, 今年度, 過去 N 日 … */
+function DateValueInput({
+  value,
+  disabled,
+  onChange,
+}: {
+  value: string;
+  disabled: boolean;
+  onChange: (values: string[]) => void;
+}) {
+  const t = useTranslations('ListView');
+  // "LAST_N_DAYS:" stays that choice while the number is empty.
+  const [name = '', days = ''] = value.split(':');
+  const counted = RELATIVE_DAY_COUNTS.find((r) => r === name);
+  const kind = counted ?? parseRelativeDate(value)?.kind ?? 'DATE';
+  return (
+    <div className="flex flex-col gap-1.5">
+      <select
+        className={inputClass}
+        aria-label={t('dateKind')}
+        value={kind}
+        disabled={disabled}
+        onChange={(e) => {
+          const next = e.target.value;
+          const isCounted = RELATIVE_DAY_COUNTS.some((r) => r === next);
+          onChange([next === 'DATE' ? '' : isCounted ? `${next}:30` : next]);
+        }}
+      >
+        <option value="DATE">{t('relativeDates.DATE')}</option>
+        {[...RELATIVE_DATES, ...RELATIVE_DAY_COUNTS].map((r) => (
+          <option key={r} value={r}>
+            {t(`relativeDates.${r}`)}
+          </option>
+        ))}
+      </select>
+      {kind === 'DATE' && (
+        <input
+          type="date"
+          className={inputClass}
+          aria-label={t('value')}
+          value={value}
+          disabled={disabled}
+          onChange={(e) => onChange([e.target.value])}
+        />
+      )}
+      {counted && (
+        <input
+          type="number"
+          min={1}
+          max={RELATIVE_DAYS_MAX}
+          className={inputClass}
+          aria-label={t('dayCount')}
+          value={days}
+          disabled={disabled}
+          onChange={(e) => onChange([`${counted}:${e.target.value}`])}
+        />
+      )}
+    </div>
   );
 }

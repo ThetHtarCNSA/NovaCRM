@@ -34,6 +34,7 @@ A clickable UI prototype already exists and is the source of truth for screens a
 | i18n | `next-intl` with `ja` and `en` message files |
 | Validation | zod (shared schemas in `packages/shared`) |
 | Drag & drop | @dnd-kit (core, sortable, utilities) |
+| Charts | Recharts (report pages only, lazy loaded with `next/dynamic`) |
 | Tests | Vitest (unit), Playwright (e2e) |
 | Lint/format | ESLint + Prettier |
 
@@ -539,8 +540,7 @@ Its `reservedWidth` keeps room at the right end for the ✏️ button (personal 
    - Note (from 6-E): the filter engine is shared: `packages/shared/src/filters.ts` (operators per type, value checks) and
      `filter-logic.ts` (`1 AND (2 OR 3)`; mixing AND / OR needs parentheses); its SQL is `records/filter-sql.ts`. Reports (6-F)
      must use it. Negative operators include blanks. Date/Time conditions are days in the tenant's time zone.
-   - Note (from 6-E): **relative dates (今日, 今月, …) are added in 6-F**, in `resolveDateRange()` (`filters.ts`), the only place
-     that turns a date condition into days: list views then have them without changes of their own.
+   - Done in 6-F: relative dates (今日, 今月, …), also in list views (see 6-F).
    - Note (from 6-E): everyone creates private views; only admins share (with everyone) and change shared ones. A view that
      filters by a deleted field is 要修正 (`needs_fix`), by a field hidden from the caller `no_access`: both show a
      message, **never the unfiltered list**. Hidden columns are just left out. Deleting a field warns with the views
@@ -554,5 +554,30 @@ Its `reservedWidth` keeps room at the right end for the ✏️ button (personal 
      **「データのエクスポート」** (`profiles.export_data`, `PermissionService.canExportData()`; admins always, Standard User on,
      Read Only off). **The report CSV export of 6-F must check the same permission and use the same `csvFile()`.**
    - Backlog (from 6-E): exports of more than 10,000 rows as a background job (BullMQ) with a notification when done.
+   - **6-F Reports** (migration `0018`: `reports`, `report_columns`, `report_filters`, `report_groupings`,
+     `report_summaries`, `tenant_settings.fiscal_year_start_month`). API in `apps/api/src/modules/reports/`
+     (`report-query.ts` = the SQL), web in `components/reports/` and `/reports`, logic without React in
+     `apps/web/lib/report.ts`, shared types and limits in `packages/shared/src/reports.ts` (`REPORT_LIMITS`).
+   - Note (from 6-F): **relative dates** are stored as tokens (`THIS_MONTH`, `LAST_N_DAYS:30`) and become days when the
+     query runs, only in `resolveDateRange()` (`relative-dates.ts`), with the `DateContext` of `loadDateContext()`
+     (today in Asia/Tokyo + the fiscal year's first month, default April; 設定 > 会計年度, `/tenant-settings`).
+     Weeks start on Monday; quarters follow the fiscal year.
+   - Note (from 6-F): a report's main object is the **child**; `Amount` is its field, `parent.Industry` the parent's,
+     `@childCount` (filter only) the number of children. `join = inner` (親と子) or `left` (有無を問わない: also parents
+     without children). Parent numbers can be columns but are not summarized (they would count once per child);
+     formula fields only as columns.
+   - Note (from 6-F): totals and chart use all rows; at most 2,000 detail rows are shown and 2,000 groups allowed (422
+     `REPORT_TOO_MANY_GROUPS`); 15 s statement timeout (422 `REPORT_TIMEOUT`). The chart shows the first grouping
+     only (30 bars; donut 7 slices + その他). CSV = the detail rows, same rules and permission as 6-E.
+   - Note (from 6-F): every object of the report must be readable and have Allow Reports on, else 404. A hidden column or
+     summary is left out; a hidden filter / group is 409 `REPORT_NO_ACCESS`, a deleted one 409 `REPORT_NEEDS_FIX`,
+     never an unfiltered result. Private reports: their owner only. 公開 reports: everyone runs and copies them, only
+     admins create, change and delete them. `provision_sample_reports()` (SQL) gives every tenant the 4 samples.
+   - Note (from 6-F): **RLS and indexes**: a cast such as `(data->>'X')::uuid` is not leakproof, so inside a correlated
+     subquery PostgreSQL reads the whole `records` table once per row. Compute the id first (`offset 0`
+     subquery, `typedExpr()`) or use an uncorrelated `in (select …)` (`filter-sql.ts`). When a perf test fails, look
+     at `EXPLAIN ANALYZE` and the indexes before touching the limit.
+   - Backlog (from 6-F): (a) **report folder sharing** (閲覧者 / 編集者 / 管理者); (b) **formula fields in report filters and
+     groupings**; (c) **report subscriptions** (定期配信).
 7. Japanese/English polish, e2e tests, demo deploy (Render + Neon + Vercel).
 8. Production on AWS Tokyo (ap-northeast-1) — later, after approval.

@@ -74,19 +74,25 @@ export interface ListQuery {
   after: RawBuilder<boolean> | null;
 }
 
+/** `records` in the FROM clause: r, or p for the parent of a report's row. */
+export type RecordAlias = 'r' | 'p';
+
 /** The stored text value of a field ("Name" and the system fields are columns of records). */
-export function textExpr(field: RecordField): RawBuilder<string | null> {
+export function textExpr(field: RecordField, row: RecordAlias = 'r'): RawBuilder<string | null> {
   // A fixed list of column names (SystemColumn), never user text.
-  if (field.systemColumn) return sql<string>`${sql.ref(`r.${field.systemColumn}`)}::text`;
+  if (field.systemColumn) return sql<string>`${sql.ref(`${row}.${field.systemColumn}`)}::text`;
   return field.isNameField
-    ? sql<string>`r.name`
-    : sql<string | null>`(r.data ->> ${field.apiName})`;
+    ? sql<string>`${sql.ref(`${row}.name`)}`
+    : sql<string | null>`(${sql.ref(`${row}.data`)} ->> ${field.apiName})`;
 }
 
-export function typedExpr(field: RecordField): { expr: RawBuilder<unknown>; type: SqlType } {
-  const text = textExpr(field);
+export function typedExpr(
+  field: RecordField,
+  row: RecordAlias = 'r',
+): { expr: RawBuilder<unknown>; type: SqlType } {
+  const text = textExpr(field, row);
   if (field.systemColumn) {
-    const column = sql.ref(`r.${field.systemColumn}`);
+    const column = sql.ref(`${row}.${field.systemColumn}`);
     if (field.type === 'datetime') return { expr: column, type: 'timestamptz' };
     // Owner / Created By / Last Modified By: the user's name.
     return {
@@ -116,9 +122,13 @@ export function typedExpr(field: RecordField): { expr: RawBuilder<unknown>; type
       };
     case 'lookup':
     case 'master_detail':
-      // The related record's name.
+      // The related record's name. The cast is not leakproof, so under RLS it must be done apart
+      // (offset 0) or the primary key is not used: a scan of all records for every row.
       return {
-        expr: sql`(select rr.name from records rr where rr.id = (${text})::uuid and not rr.is_deleted) ${collate}`,
+        expr: sql`(
+          select rr.name from (select (${text})::uuid as id offset 0) k
+          join records rr on rr.id = k.id where not rr.is_deleted
+        ) ${collate}`,
         type: 'text',
       };
     default:

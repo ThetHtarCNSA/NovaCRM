@@ -8,6 +8,7 @@ export const HOME_PATH = '/home';
 export const SETUP_PATH = '/setup';
 export const SETUP_OBJECTS_PATH = '/setup/objects';
 export const SETUP_USERS_PATH = '/setup/users';
+export const SETUP_FISCAL_YEAR_PATH = '/setup/fiscal-year';
 export const SETUP_NAVIGATION_PATH = '/setup/navigation';
 export const SETUP_PERMISSIONS_PATH = '/setup/permissions';
 

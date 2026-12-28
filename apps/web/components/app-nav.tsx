@@ -16,6 +16,7 @@ import { HOME_PATH } from '@/lib/auth-paths';
 import { COMPACT_NAV_MAX_WIDTH, fitNavTabs } from '@/lib/nav-overflow';
 import { navTabLabel } from '@/lib/navigation-edit';
 import { objectListPath } from '@/lib/record-list';
+import { REPORTS_PATH } from '@/lib/report';
 import { cn } from '@/lib/utils';
 
 type Props = {
@@ -27,7 +28,7 @@ type Props = {
 const EDIT_BUTTON_WIDTH = 44;
 
 interface Tab {
-  /** `home` or the object API name (test ids: nav-tab-<key>, nav-more-item-<key>). */
+  /** `home`, `reports` or the object API name (test ids: nav-tab-<key>, nav-more-item-<key>). */
   key: string;
   href: string;
   label: string;
@@ -65,7 +66,7 @@ function DevBadge({ title, text }: { title: string; text: string }) {
 }
 
 /**
- * Tab bar under the header (Salesforce): Home and the object tabs on ONE line.
+ * Tab bar under the header (Salesforce): Home, the object tabs and Reports on ONE line.
  * The tabs that do not fit go into a 「さらに表示 ▼」 menu at the end; the
  * current page's tab is always in the bar. Phones: Home + 「さらに表示」 only.
  * A tab the user has removed comes back at the end while its object is open.
@@ -104,6 +105,7 @@ export function AppNav({ navigation }: Props) {
     return [
       { key: 'home', href: HOME_PATH, label: t('home') },
       ...objectTabs.filter((tab) => !tab.hidden),
+      { key: 'reports', href: REPORTS_PATH, label: t('reports') },
       // Temporary tab: a removed item whose list or record is open.
       ...objectTabs.filter((tab) => tab.hidden && isActive(tab)),
     ];

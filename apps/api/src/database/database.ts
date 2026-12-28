@@ -6,6 +6,13 @@ import type {
   ListViewDisplay,
   LocalizedText,
   NavCustomLabel,
+  ReportChartType,
+  ReportDateUnit,
+  ReportFolder,
+  ReportFormat,
+  ReportJoin,
+  ReportSource,
+  ReportSummaryFunction,
   RollUpRecalcStatus,
   SystemColumn,
   TaskPriority,
@@ -309,6 +316,8 @@ export interface TenantSettingsTable {
   tenant_id: string;
   /** Users may personalize their navigation. */
   allow_nav_personalization: Generated<boolean>;
+  /** 1–12; April by default. */
+  fiscal_year_start_month: Generated<number>;
   updated_at: Timestamp;
 }
 
@@ -380,6 +389,59 @@ export interface UserListViewStateTable {
   display: Generated<ListViewDisplay>;
 }
 
+export interface ReportsTable extends TenantScoped {
+  object_id: string;
+  has_parent: Generated<boolean>;
+  /** Null with has_parent: the field was deleted, the report needs fixing. */
+  relationship_field_id: string | null;
+  join_type: Generated<ReportJoin>;
+  /** Null only for sample reports. */
+  owner_id: string | null;
+  folder: ReportFolder;
+  sample_key: string | null;
+  name: string;
+  name_en: string | null;
+  description: string | null;
+  format: ReportFormat;
+  filter_logic: string | null;
+  sort_source: Generated<ReportSource>;
+  sort_field_id: string | null;
+  sort_dir: Generated<'asc' | 'desc'>;
+  chart_type: ReportChartType | null;
+  chart_fn: 'count' | ReportSummaryFunction | null;
+  chart_source: Generated<ReportSource>;
+  chart_field_id: string | null;
+}
+
+/** A field of a report, in order (1-based). */
+interface ReportPart {
+  tenant_id: string;
+  report_id: string;
+  position: number;
+  source: Generated<ReportSource>;
+}
+
+export interface ReportColumnsTable extends ReportPart {
+  field_id: string;
+}
+
+export interface ReportFiltersTable extends ReportPart {
+  field_id: string | null;
+  child_count: Generated<boolean>;
+  operator: FilterOperator;
+  filter_values: ColumnType<string[], string, string>;
+}
+
+export interface ReportGroupingsTable extends ReportPart {
+  field_id: string | null;
+  date_unit: ReportDateUnit | null;
+}
+
+export interface ReportSummariesTable extends ReportPart {
+  field_id: string;
+  fn: ReportSummaryFunction;
+}
+
 // record_search is not listed: the app role cannot read it (only search_records() can).
 export interface Database {
   tenants: TenantsTable;
@@ -407,6 +469,11 @@ export interface Database {
   list_view_columns: ListViewColumnsTable;
   list_view_filters: ListViewFiltersTable;
   user_list_view_state: UserListViewStateTable;
+  reports: ReportsTable;
+  report_columns: ReportColumnsTable;
+  report_filters: ReportFiltersTable;
+  report_groupings: ReportGroupingsTable;
+  report_summaries: ReportSummariesTable;
 }
 
 export function createDatabase(connectionString: string, maxConnections = 10): Kysely<Database> {
