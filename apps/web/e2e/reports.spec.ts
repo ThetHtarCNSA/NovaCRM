@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { ADMIN, expect, test } from './support/fixtures';
 import { openTab } from './support/nav';
@@ -7,6 +8,8 @@ import { openTab } from './support/nav';
 const NAVIGATION = { timeout: 20_000 };
 const STANDARD = { email: 'user@example.co.jp', password: 'demo1234' };
 const JSON_HEADERS = { 'content-type': 'application/json' };
+/** The tests of this file start together: the time alone is not unique. */
+const uniqueSuffix = () => randomUUID().slice(0, 8);
 
 async function logIn(page: Page, user: { email: string; password: string }) {
   await page.goto('/ja/login');
@@ -88,7 +91,7 @@ const groups = (page: Page) =>
     .evaluateAll((rows) => rows.map((r) => [...r.children].map((c) => c.textContent)));
 
 test('summary report with a chart: build, save, edit, CSV', async ({ page, cleanup }) => {
-  const suffix = Date.now().toString(36);
+  const suffix = uniqueSuffix();
   cleanup.object(`E2E_RpP${suffix}__c`);
   cleanup.object(`E2E_RpC${suffix}__c`);
   await logIn(page, ADMIN);
@@ -138,7 +141,7 @@ test('summary report with a chart: build, save, edit, CSV', async ({ page, clean
 });
 
 test('copy and delete a report; deleting its grouping field', async ({ page, cleanup }) => {
-  const suffix = Date.now().toString(36);
+  const suffix = uniqueSuffix();
   cleanup.object(`E2E_RpP${suffix}__c`);
   cleanup.object(`E2E_RpC${suffix}__c`);
   await logIn(page, ADMIN);
@@ -192,7 +195,7 @@ test('copy and delete a report; deleting its grouping field', async ({ page, cle
 });
 
 test('parents with and without children; number of children = 0', async ({ page, cleanup }) => {
-  const suffix = Date.now().toString(36);
+  const suffix = uniqueSuffix();
   cleanup.object(`E2E_RpP${suffix}__c`);
   cleanup.object(`E2E_RpC${suffix}__c`);
   await logIn(page, ADMIN);

@@ -3,9 +3,29 @@ import { z } from 'zod';
 /*
  * Main navigation (milestone 6-A): the tenant's default tabs, and each user's
  * own order, hidden tabs and tab names. ホーム is not an item: it is always first.
+ * Items are objects, and since 6-G the レポート and ダッシュボード pages.
  */
 
 export const NAV_LABEL_MAX_LENGTH = 80;
+export const NAV_ITEM_TYPES = ['object', 'reports', 'dashboards'] as const;
+export type NavItemType = (typeof NAV_ITEM_TYPES)[number];
+
+/** Items that are pages. Their `apiName` starts with "@", so it is never an object's. */
+export const NAV_PAGES = [
+  { itemType: 'reports', apiName: '@reports', labelJa: 'レポート', labelEn: 'Reports' },
+  {
+    itemType: 'dashboards',
+    apiName: '@dashboards',
+    labelJa: 'ダッシュボード',
+    labelEn: 'Dashboards',
+  },
+] as const satisfies readonly {
+  itemType: NavItemType;
+  apiName: `@${string}`;
+  labelJa: string;
+  labelEn: string;
+}[];
+
 /** Most items accepted in one PUT (one per object). */
 export const MAX_NAV_ITEMS = 1000;
 
@@ -15,8 +35,10 @@ export interface NavCustomLabel {
   en: string | null;
 }
 
-/** An object tab of the main navigation. */
+/** A tab of the main navigation. */
 export interface NavigationTab {
+  itemType: NavItemType;
+  /** The object's API name, or the page's key of NAV_PAGES. */
   apiName: string;
   labelJa: string;
   labelEn: string;
@@ -32,7 +54,7 @@ export interface NavigationTab {
 
 /** GET / PUT / DELETE /navigation/tabs: the caller's navigation. */
 export interface Navigation {
-  /** Every object tab the caller may open: shown tabs in order, then the hidden ones. */
+  /** Every tab the caller may open: shown tabs in order, then the hidden ones. */
   tabs: NavigationTab[];
   /** The caller may personalize the navigation (tenant setting). */
   editable: boolean;
@@ -42,7 +64,7 @@ export interface Navigation {
 
 /** GET / PUT /navigation/default (admins). */
 export interface DefaultNavigation {
-  /** Every object with a tab: the default's tabs in order, then the others (hidden). */
+  /** Every object with a tab and every page: the default's tabs in order, then the others (hidden). */
   tabs: NavigationTab[];
   allowPersonalization: boolean;
 }

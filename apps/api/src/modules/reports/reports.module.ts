@@ -9,5 +9,6 @@ import { ReportsService } from './reports.service';
   imports: [PermissionsModule, RecordsModule],
   controllers: [ReportsController, FieldReportsController],
   providers: [ReportsService],
+  exports: [ReportsService],
 })
 export class ReportsModule {}

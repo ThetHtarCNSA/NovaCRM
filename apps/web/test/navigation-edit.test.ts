@@ -12,6 +12,7 @@ import {
 } from '../lib/navigation-edit';
 
 const tab = (apiName: string, extra: Partial<NavigationTab> = {}): NavigationTab => ({
+  itemType: 'object',
   apiName,
   labelJa: apiName,
   labelEn: apiName,

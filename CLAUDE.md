@@ -34,7 +34,7 @@ A clickable UI prototype already exists and is the source of truth for screens a
 | i18n | `next-intl` with `ja` and `en` message files |
 | Validation | zod (shared schemas in `packages/shared`) |
 | Drag & drop | @dnd-kit (core, sortable, utilities) |
-| Charts | Recharts (report pages only, lazy loaded with `next/dynamic`) |
+| Charts | Recharts (reports, dashboards and home only, lazy loaded with `next/dynamic`) |
 | Tests | Vitest (unit), Playwright (e2e) |
 | Lint/format | ESLint + Prettier |
 
@@ -44,7 +44,7 @@ A clickable UI prototype already exists and is the source of truth for screens a
 apps/
   api/            NestJS app (port 4000)
     src/modules/  auth, tenants, users, metadata (objects/fields/layouts), records, navigation,
-                  permissions, reports, activities, history
+                  permissions, reports, dashboards, activities, history
   web/            Next.js app (port 3000)
     app/[locale]/ ja | en routes
     messages/     ja.json, en.json
@@ -191,6 +191,19 @@ Name E2E objects and fields `E2E_…` (what `dev:cleanup-e2e` looks for).
   `eslint-config-next`) officially support ESLint 10 (`npm view <plugin> peerDependencies.eslint`):
   `eslint-plugin-import`, `eslint-plugin-jsx-a11y`, `eslint-plugin-react`. Until then `overrides` only
   tells npm to accept our ESLint 10 (without it `npm ls` reports `ELSPROBLEMS`).
+- **Rules from the customer's spec** (仕様書, Dec 22, 2026; `docs/ROADMAP_SPEC_ADDITIONS.md` §1), for every milestone:
+  - **Data location:** production data in Japan (AWS Tokyo), backups in Osaka.
+  - **Personal data and overseas developers (APPI 越境移転):** developers outside Japan must **never**
+    connect to production or use production data. Development and test environments use **fake data only**.
+    Never write code, scripts or docs that copy production data to a developer machine.
+  - **Own design:** do not copy Salesforce logos, icons, screens or product names into the UI. Use NovaCRM's
+    own design system; Salesforce terms only in internal docs, for comparison. This rule wins over
+    "Salesforce-style", "match Salesforce" and "Lightning-like" elsewhere in this file: they describe
+    behaviour, not a look to copy.
+  - **Scope control** (the biggest risk): each milestone has a fixed scope. New ideas go to a backlog list in
+    this file and are decided at the next milestone, never added mid-milestone.
+  - **Targets:** screen shown within 3 seconds; 2FA required; encryption in transit and at rest; daily
+    backup kept 30 days; recovery within 8 hours to the previous day's state.
 
 ## 11. UI reference (prototype)
 
@@ -453,6 +466,7 @@ Its `reservedWidth` keeps room at the right end for the ✏️ button (personal 
        switched ON).
      - Data: `nav_default_items` (tenant_id, object_id, sort_order) + a tenant setting for the
        switch, and `user_navigation_items` with a nullable `custom_label` column. RLS on all.
+     - Since 6-G レポート and ダッシュボード are items too (see 6-G).
      - Rules: ホーム always first; removing a tab only hides it (URL and permissions unchanged);
        a temporary tab is shown while viewing a hidden object; objects without permission are
        hidden and restored when the permission returns; deleting an object cascades. A new custom
@@ -583,5 +597,208 @@ Its `reservedWidth` keeps room at the right end for the ✏️ button (personal 
      at `EXPLAIN ANALYZE` and the indexes before touching the limit.
    - Backlog (from 6-F): (a) **report folder sharing** (閲覧者 / 編集者 / 管理者); (b) **formula fields in report filters and
      groupings**; (c) **report subscriptions** (定期配信).
-7. Japanese/English polish, e2e tests, demo deploy (Render + Neon + Vercel).
-8. Production on AWS Tokyo (ap-northeast-1) — later, after approval.
+   - **6-G Dashboards and home** (migration `0019`: `dashboards`, `dashboard_components`, `user_home_settings`,
+     `tenant_settings.default_dashboard_id`). API in `apps/api/src/modules/dashboards/`, shared types and limits in
+     `packages/shared/src/dashboards.ts`; web in `components/dashboards/`, `components/home/`, `/dashboards`, `/home`,
+     logic without React in `lib/dashboard.ts` and `lib/dashboard-grid.ts`.
+   - Note (from 6-G): a dashboard always runs **as the viewer** (the UI says so). `GET /dashboards/:id/components/:componentId/run`
+     answers for one component, so a deleted (409 `REPORT_NEEDS_FIX`) or forbidden (409 `REPORT_NO_ACCESS`) report
+     only affects its own card. The browser runs at most 4 components at once (`RUN_CONCURRENCY`).
+   - Note (from 6-G): results are cached **per user** for 5 minutes in Redis (`dashboard-cache.ts`); 「更新」 sends `refresh=1`, and
+     「最終更新」 is the oldest result's time. An entry carries a permission stamp: when the user's permissions changed, all
+     entries of the user are deleted. **A new kind of permission must be added to that stamp.** Tables with encrypted fields
+     are never cached. Record changes do not clear the cache.
+   - Note (from 6-G): public dashboards use only public reports; only admins create and change them. The default (home page) must be
+     public and cannot be deleted or made private: 409 `DASHBOARD_IS_DEFAULT` (choose another default first).
+     `GET /reports/:id/dashboards` feeds the warning before a report is deleted.
+     `provision_sample_dashboard()` gives every tenant 営業ダッシュボード; 成約額 is this **fiscal** year.
+   - Note (from 6-G): the grid has 12 columns; components fall up and never overlap (the API refuses overlaps). Everything the mouse
+     does (@dnd-kit handle, resize corner) is also on the ✥ buttons for the keyboard. Every chart has an `aria-label` and
+     「データを表示」 (its data as a table).
+   - Note (from 6-G): navigation items have `item_type` (`object` | `reports` | `dashboards`; `NAV_PAGES`, API names `@reports`
+     and `@dashboards`). Removing one only hides the tab; the page still opens.
+   - Backlog (from 6-G): dashboard filters; goal values on KPI components; sharing dashboards with roles or groups.
+
+**M7–M17** come from the customer's spec and replace the old plan for milestones 7 and 8
+(source: `docs/ROADMAP_SPEC_ADDITIONS.md`; "spec §n" is a section of the 仕様書, not of this file).
+Its §3 lists the open questions for the Japanese side and the milestone each one blocks: check it before
+starting a milestone. Its §0 lists what M1–M6 already cover; row-level visibility per employee is **not needed** now.
+Technology named below that is not in §3 of this file (Upstash, Mailpit, Terraform, …) still needs approval first.
+"Note" lines in M7–M9 are ours, not from the spec.
+
+### Stage 1 — needed before replacing Salesforce
+
+7. **M7 — Demo deploy for the trial phase (試行 + 要件定義)**
+   Spec §8: the trial must show the main business with realistic **fake** data and produce the list of missing functions.
+
+   - Deploy to Render (API) + Neon (PostgreSQL) + Vercel (web) as planned; Redis on Render or Upstash.
+   - Seed a realistic fake dataset: 300 accounts, 800 contacts, 500 opportunities, 200 orders, activities.
+     Japanese company names, addresses, phone numbers — all fictional.
+   - Demo users for each profile. A banner 「デモ環境 — 架空のデータです」.
+   - Feedback form page (or link) so the Japanese side can list missing functions per screen.
+   - Acceptance: the Japanese side can log in from Japan and walk through account → opportunity → report.
+   - Note: the 200 orders need the Order object of M8, which does not exist in M7. Decide at the start of M7
+     (proposal: seed everything else in M7 and add the orders with M8).
+
+8. **M8 — Order (注文書) with line items and Japanese tax**
+   Spec §5 (楽楽販売 section). Order is recorded in Stage 1; the 楽楽販売 link comes in M15.
+
+   - If a custom object 「注文書」 already exists from earlier testing, migrate it into this model and remove the old one.
+   - **Order** (standard object, API `Order`): 注文番号 (text, unique, external ID — key to match 楽楽販売),
+     取引先 (lookup Account, required), 商談 (lookup Opportunity), 注文日, 納期, 状態 picklist
+     (受付 / 処理中 / 完了 / キャンセル), 小計（税抜）, 消費税, 合計（税込）, 注文書 PDF (attachment, required on 受付→処理中).
+   - **Order Line / 明細** (master-detail to Order): 品目, 数量, 単価, 税率 (10% / 8% 軽減), 金額 = 数量 × 単価.
+   - Totals follow the Japanese qualified invoice rules (インボイス制度): sum line amounts **per tax rate**,
+     calculate tax once per rate, rounding rule per tenant setting (切り捨て default / 四捨五入 / 切り上げ).
+     Show the per-rate breakdown (10%対象 / 8%対象) on the order page.
+   - Opportunity and Account pages show the related orders; Opportunity shows 受注合計.
+   - Lock lines when 状態 = 完了 or キャンセル (only admins can unlock).
+   - Tests: rounding modes, mixed tax rates, totals after line edit/delete, unique 注文番号, lock rule.
+   - Note (checked Dec 28, 2026, local dev database, read only): a custom object **`Order__c` (注文書) exists** in the
+     demo tenant. It was made in the UI, so it is not in the code, the seed or `novacrm_e2e`. It has 1 record and
+     no notes, files, activities, history, list views or reports, and no other object's field points at it.
+     It is in the default navigation and in one user's personal navigation. Its fields → the new `Order`:
+
+     | `Order__c` | Now | New `Order` |
+     |---|---|---|
+     | `Name` | auto number `ORD-{000000}` (next: 2) | 注文番号 (text, unique, external ID): copy the value as it is |
+     | `Account__c` 取引先 | **master-detail** to Account, reparenting off | 取引先: required **lookup** |
+     | `Amount__c` Amount | number (18, 0), required | no direct target: does it include tax? (小計 / 合計 are calculated) |
+     | `OwnerId`, audit fields | system fields | the same; keep owner, created by / date |
+     | – | – | 商談, 注文日, 納期, 状態, 消費税, PDF, lines: no source, stay empty or get a default |
+
+   - Note: the one record (`ORD-000001`, Amount 1200) has **no 取引先** (it is older than that field), but 取引先 is
+     required on `Order`. Never guess an account. Proposal: it is test data, so do not migrate it; delete `Order__c`
+     after the developer confirms. If it must be kept, the developer names the account, and the amount becomes
+     one line (品目 「移行データ」, 数量 1) with a tax rate they choose.
+   - Note: steps. (1) Check again (`Order__c` may have changed, also in the M7 demo database) and back up with
+     `pg_dump`. (2) Create `Order` and its lines for new **and** existing tenants (`STANDARD_OBJECTS`,
+     `standard-fields.ts`, `provisionTenant()`). (3) If records are kept, a one-off script with a dry run copies them
+     in one transaction; compare counts and amounts. (4) Delete `Order__c` with `DELETE /metadata/objects/Order__c`: it
+     cascades to **all its records**, layouts, permissions and navigation rows. Do not put (3) or (4) in a
+     schema migration: it runs for every tenant, and another tenant may own a different `Order__c`.
+   - Note: what changes with the new model. A master-detail order follows its account (access, owner, cascade
+     delete); a lookup order has its own owner and permissions, and because the lookup is required it must use
+     `on_delete = restrict` (M5-A), so an account with orders cannot be deleted. The `accountLookup()` helper in
+     `standard-fields.ts` uses `clear`: do not reuse it as it is.
+   - Note: to design first. The field API allows master-detail on **custom objects only**
+     (`FIELD_MASTER_DETAIL_CUSTOM_ONLY`), so a standard Order Line must get it from provisioning; and 金額 cannot be a
+     formula if a roll-up sums it (formula fields are not roll-up sources yet, M5-B TODO).
+
+9. **M9 — CSV import / export (full spec §6) + Salesforce migration**
+   - **Import** for every object (standard + custom):
+     (1) choose file → (2) map CSV columns to fields (auto-suggest by label, save the mapping per object) →
+     (3) dry run: counts of new / update / error rows → (4) import → result + **error rows as a CSV**.
+   - Encoding: UTF-8 (with or without BOM) and **Shift_JIS**, detected automatically; show the detected encoding.
+   - Modes: insert / update / upsert. Duplicate matching key: External ID field, email, or a chosen unique field.
+   - Lookups by external ID (e.g. Contact's 取引先 matched by the account's 外部ID).
+   - Size: up to **100,000 rows** per import, processed in background chunks (BullMQ) with progress; resumable.
+   - Validation uses the same RecordsService rules (required, types, unique, permissions, FLS).
+   - **Export**: all records or the current filter; choose columns and order (save as a template);
+     encoding UTF-8 (BOM) or Shift_JIS; no row limit (stream / split files).
+   - **Scheduled jobs**: daily import from / export to a configured location at a set time (Asia/Tokyo);
+     storage behind StorageService (local now, S3 in production).
+   - **Permissions and log**: a profile permission 「CSVインポート」「CSVエクスポート」; every import/export
+     is written to the audit log (who, when, object, row counts, file name).
+   - **Salesforce migration tool**: store the Salesforce Id in an external ID field 「Salesforce ID」 on each object;
+     import order Account → Contact → Opportunity → Order → Order Line keeps relationships.
+     Reconciliation report: record counts and amount totals per object (Salesforce vs NovaCRM).
+     Spec §9: run the full migration rehearsal **twice** before go-live — with fake/anonymised data in dev.
+   - Tests: Shift_JIS with 「髙」「﨑」 and half-width kana, 100,000 rows, upsert by external ID,
+     lookups by external ID, error CSV, permissions, audit log.
+   - Note: 「CSVエクスポート」 overlaps the existing profile permission 「データのエクスポート」 (`profiles.export_data`, 6-E):
+     extend or rename that one, do not add a second. The audit log is built in M10: decide in M9 which part comes first.
+   - Note: "anonymised data in dev" above conflicts with "fake data only" (§10): use fake data unless the Japanese side
+     confirms in writing that anonymised production data may leave production.
+
+10. **M10 — Security and audit (spec §7)**
+    - **2FA required** for every user: TOTP authenticator app (+ recovery codes). Admin can reset a user's 2FA.
+      Optional later: email one-time code.
+    - **Audit logs** (read-only, admin screen, CSV export):
+      login history (success/failure, IP, user agent), setup changes (objects, fields, permissions, users,
+      approval/flow definitions), data export/import, record deletes.
+    - Session policy: idle timeout (tenant setting, default 2 h), sign out all sessions.
+    - Password policy settings (length, complexity, lockout already in M2-B).
+    - Encryption at rest: confirm DB/storage encryption settings for production (M13); encrypted text fields already in M4.
+    - Tests: 2FA enrolment and login, recovery code, lockout, audit entries for each event type.
+
+11. **M11 — Approval process (承認申請)**
+    Spec §4: required in Stage 1 because the current business uses approval processes.
+
+    - First collect the real list (spec §10 No.6): submitter, approvers, number of steps per process. Build a generic engine.
+    - User field 「マネージャー」 (lookup User) for manager-based approval.
+    - **Approval process definition** (Setup, per object): name, entry criteria (filter engine from M6-E),
+      initial submitter (owner / any user with edit), steps in order — each step: approver
+      (specific user / user's manager / any member of a role / queue), step criteria (skip if not met),
+      approve-all or first-response for multi-approver steps; final approval / rejection actions
+      (update a field, e.g. 状態 = 承認済み; send notification); record lock while pending.
+    - **Runtime**: 「承認申請」 button on the record, approve / reject with comment, recall by submitter,
+      approval history related list, 「承認待ち」 list on Home for approvers, in-app notification + email.
+    - Locked records: only approvers and admins can edit while pending.
+    - Email: add an EmailService (SMTP in dev with Mailpit in Docker, Amazon SES later). Templates ja/en.
+    - Tests: multi-step, manager approver, criteria skip, reject, recall, lock, history, permissions.
+
+12. **M12 — Flow automation (フロー)**
+    Spec §4: the current Salesforce org uses more than 5 flows; they cannot be migrated automatically.
+
+    - First make the inventory of current flows with the Japanese side; delete unused ones, merge duplicates (spec §9).
+    - **Flow definition** (Setup): trigger = record created / updated / created-or-updated / deleted, or schedule
+      (daily/weekly at a time, Asia/Tokyo), or 「承認」 events; entry conditions (filter engine; "only when the
+      condition changes to true"); actions in order:
+      update fields on the record, update the parent record, create a record (with field values / formulas),
+      create a ToDo, send email (template), in-app notification, call an outgoing webhook (HTTPS, signed).
+      Simple decision branch (if / else) is enough; no loops in this milestone.
+    - Runs after the record save, in a background job, with retries; loop guard (max depth 5).
+    - **Flow run log**: each run with status, duration, error; admin can re-run a failed run.
+    - Activate / deactivate, versioning (edit creates a new version; running jobs keep their version).
+    - Tests: each trigger and action, conditions "changed to true", loop guard, failure + retry, permissions.
+
+13. **M13 — Production on AWS Tokyo + go-live of Stage 1**
+    - Infrastructure as code (Terraform): ECS Fargate (api, web, worker), Aurora PostgreSQL (encrypted, Multi-AZ),
+      ElastiCache Redis, S3 (attachments, CSV, encrypted), CloudFront, SES, Secrets Manager, CloudWatch.
+    - Backups: daily, keep 30 days, copy to Osaka; written and tested restore procedure (RTO 8 h, RPO 1 day).
+    - Separate AWS accounts or VPCs for dev/staging/production; production access only from Japan-based staff.
+    - Monitoring and alerts; performance check (3 s screen target) with production-like volume.
+    - Salesforce migration: final run in production by Japan-based staff using the M9 tool; reconciliation sign-off.
+    - Run NovaCRM and Salesforce in parallel for at least 1 month (spec §8). Acceptance test (受入テスト) checklist.
+
+### Stage 2 — integrations and automation
+
+14. **M14 — Integration framework + Sansan**
+    - Integration settings screen: credentials stored encrypted (Secrets Manager in prod), enable/disable, test connection.
+    - Generic sync job runner (BullMQ repeatable jobs), rate limiter per service, retries with backoff,
+      sync log per run (fetched / created / updated / skipped / errors), error notification to admins.
+    - **Sansan** (business cards → Account, Contact): every hour fetch only cards changed since the last run
+      (Open API: max 10 requests/second, max 300 items per request — respect both).
+      Match existing data: company name (normalised: 株式会社 / (株) / full-width/half-width) and email.
+      New company → Account; new person → Contact. Possible duplicates → a review queue instead of auto-merge.
+      No delete notification API: run a full reconciliation monthly and flag cards that disappeared.
+    - Tests with a mock Sansan server: incremental fetch, rate limits, matching rules, review queue, monthly reconcile.
+
+15. **M15 — 楽楽販売 ↔ Order**
+    - API link (requires the API連携オプション contract): max **20 requests per minute per account**.
+    - Direction and field mapping are decided in 要件定義; build mapping as configuration, matched by 注文番号.
+    - Large volumes: CSV with 自動処理付きCSV取込 (max 5,000 rows per file) — split files automatically.
+    - Note from the spec: data written by API does **not** run 楽楽販売's own automation; use CSV when it must.
+    - Sync log and conflict rule (which side wins per field). Tests with a mock server.
+
+16. **M16 — TKC (FXクラウド) CSV + scheduled CSV**
+    - Export sales and payments as journal entries (仕訳) CSV in the format of the confirmed TKC product.
+    - Mapping tables for 勘定科目 and 税区分 (set together with the accounting firm), per tenant.
+    - Daily scheduled export (M9 scheduler); export history; re-export of a period.
+    - API link only after TKC's review and contracts (秘密保持契約, API利用契約) — keep a TODO.
+
+### Stage 3 — Field Service (own build, spec §5)
+
+17. **M17 — Field Service**
+    - Objects: 設備 (Asset: customer, model, serial no., install date), 作業指示 (Work Order: account, contact,
+      asset, work content, assignee, scheduled start/end, status), 作業報告 (Work Report: results, parts used,
+      photos, customer signature, time spent).
+    - 予定表: dispatcher calendar (day/week, one column per technician), drag & drop to assign/reschedule,
+      conflict warning.
+    - Mobile (PWA): today's jobs, map link, customer info, photo upload, signature pad.
+    - **Offline for 作業報告 only**: write the report without network (IndexedDB), sync when online,
+      conflict handling, clear 「未送信」 status.
+    - 作業報告書 PDF (Japanese fonts) generated and emailed to the customer.
+    - Not included (spec): AI dispatch and route optimisation.
+    - Tests: offline create → sync, signature in PDF, calendar conflicts, permissions.

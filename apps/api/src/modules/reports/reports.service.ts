@@ -246,13 +246,39 @@ export class ReportsService {
     }));
   }
 
+  /**
+   * A report from open() with some settings of a dashboard component; `rows` =
+   * most detail rows (0 = only the totals and groups).
+   */
+  async runOpened(
+    scope: ReportScope,
+    definition: ReportDefinition,
+    rows: number,
+  ): Promise<ReportResult> {
+    const dates = await loadDateContext(scope.main.trx);
+    return this.run(await checkReport(scope, definition, dates), rows);
+  }
+
+  /** 404 unless the caller may see the report. */
+  async assertVisible(id: string): Promise<void> {
+    const row = await visibleReports(
+      this.tenantDb.trx(),
+      this.tenantDb.auth(),
+      id,
+    ).executeTakeFirst();
+    if (!row) throw new AppError(404, 'NOT_FOUND');
+  }
+
   // --- helpers --------------------------------------------------------------------------
 
-  private run(report: CheckedReport): Promise<ReportResult> {
+  private run(
+    report: CheckedReport,
+    limit: number = REPORT_LIMITS.detailRows,
+  ): Promise<ReportResult> {
     const { main, parent } = report.scope;
     return withTimeLimit(main, async () => {
       const { rowCount, totals, groups, order } = await runTotals(report);
-      const rows = await runRows(this.records, report, order, REPORT_LIMITS.detailRows);
+      const rows = limit > 0 ? await runRows(this.records, report, order, limit) : [];
       return {
         object: toObject(main.object),
         parent: parent && toObject(parent.object),
@@ -317,7 +343,7 @@ export class ReportsService {
 
   private async checkSaved(id: string, locale: string | undefined): Promise<CheckedReport> {
     const { report, scope } = await this.open(id, locale);
-    if (report.status !== 'ok') throw new AppError(409, STATUS_ERRORS[report.status]);
+    if (report.status !== 'ok') throw new AppError(409, REPORT_STATUS_ERRORS[report.status]);
     const { conditions, ...definition } = report.definition;
     return checkReport(
       scope,
@@ -327,7 +353,7 @@ export class ReportsService {
   }
 
   /** A stored report the caller may open: 404 when unknown or an object is not available. */
-  private async open(
+  async open(
     id: string,
     locale: string | undefined,
   ): Promise<{ report: Report; scope: ReportScope }> {
@@ -429,7 +455,7 @@ export class ReportsService {
   }
 }
 
-const STATUS_ERRORS = {
+export const REPORT_STATUS_ERRORS = {
   needs_fix: 'REPORT_NEEDS_FIX',
   no_access: 'REPORT_NO_ACCESS',
 } as const satisfies Record<Exclude<ReportStatus, 'ok'>, string>;
