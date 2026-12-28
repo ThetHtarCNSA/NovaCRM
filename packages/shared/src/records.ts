@@ -806,6 +806,8 @@ export interface RecordObjectDescribe {
   trackFieldHistory: boolean;
   /** Notes & Attachments: GET …/notes and …/attachments are available. */
   notesAndAttachments: boolean;
+  /** ToDos and events (the object's "Allow Activities" option). */
+  allowActivities: boolean;
   /**
    * Detail object of a master-detail relationship: the owner is always the
    * (first) master's owner and cannot be changed on the record.

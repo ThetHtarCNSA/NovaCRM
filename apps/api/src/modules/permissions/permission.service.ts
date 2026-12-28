@@ -196,6 +196,18 @@ export class PermissionService {
     return row?.view_encrypted_data === true;
   }
 
+  /** 「活動の編集」 (profiles.edit_activities): may create and change ToDos and events. */
+  async canEditActivities(ctx?: PermissionContext): Promise<boolean> {
+    const { trx, auth } = ctx ?? this.current();
+    if (auth.isAdmin) return true;
+    const row = await trx
+      .selectFrom('profiles')
+      .select('edit_activities')
+      .where('id', '=', auth.profileId)
+      .executeTakeFirst();
+    return row?.edit_activities === true;
+  }
+
   /**
    * Setup (metadata) changes — objects, fields, layouts — are for admin
    * profiles only. Controllers also use AdminGuard; this check keeps the

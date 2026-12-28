@@ -5,6 +5,8 @@ import type {
   NavCustomLabel,
   RollUpRecalcStatus,
   SystemColumn,
+  TaskPriority,
+  TaskStatus,
 } from '@novacrm/shared';
 import { Pool } from 'pg';
 
@@ -41,6 +43,8 @@ export interface ProfilesTable extends TenantScoped {
   is_system: Generated<boolean>;
   /** May read Text (Encrypted) values in clear; others see them masked. */
   view_encrypted_data: Generated<boolean>;
+  /** 「活動の編集」: may create and change ToDos and events. */
+  edit_activities: Generated<boolean>;
 }
 
 export interface RolesTable extends TenantScoped {
@@ -263,6 +267,38 @@ export interface AttachmentsTable {
   created_at: ColumnType<Date, Date | string | undefined, never>;
 }
 
+/**
+ * ToDos and events (migration 0016); the columns of the other kind are null.
+ * `date` columns: select them as text (activity-query.ts), pg would build a
+ * Date in the server's time zone.
+ */
+export interface ActivitiesTable {
+  id: Generated<string>;
+  tenant_id: string;
+  kind: ColumnType<'task' | 'event', 'task' | 'event', never>;
+  subject: string;
+  description: string;
+  /** 関連先: any record. */
+  related_id: string | null;
+  /** 名前: a Contact or Lead. */
+  who_id: string | null;
+  assignee_id: string;
+  due_date: ColumnType<never, string | null | undefined, string | null>;
+  status: TaskStatus | null;
+  priority: TaskPriority | null;
+  completed_at: ColumnType<Date | null, Date | null | undefined, Date | null>;
+  all_day: boolean | null;
+  start_at: ColumnType<Date | null, string | null | undefined, string | null>;
+  end_at: ColumnType<Date | null, string | null | undefined, string | null>;
+  start_date: ColumnType<never, string | null | undefined, string | null>;
+  end_date: ColumnType<never, string | null | undefined, string | null>;
+  location: string | null;
+  created_by: string;
+  created_at: ColumnType<Date, Date | string | undefined, never>;
+  updated_by: string;
+  updated_at: Timestamp;
+}
+
 /** Tenant-wide settings (migration 0013). No row = every setting has its default. */
 export interface TenantSettingsTable {
   tenant_id: string;
@@ -314,6 +350,7 @@ export interface Database {
   record_history: RecordHistoryTable;
   notes: NotesTable;
   attachments: AttachmentsTable;
+  activities: ActivitiesTable;
   tenant_settings: TenantSettingsTable;
   nav_default_items: NavDefaultItemsTable;
   user_navigation_items: UserNavigationItemsTable;

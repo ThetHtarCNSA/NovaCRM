@@ -267,9 +267,7 @@ test('取引先: related lists, 「+ 新規」, roll-ups without a reload, す�
   await expect(history.getByRole('heading', { name: 'Field History' })).toBeVisible();
   await expect(history.getByRole('columnheader')).toHaveText(['Date', 'Field', 'User', 'Change']);
   await expect(history.getByTestId('history-row').last()).toContainText('Created.');
-  await expect(
-    page.getByRole('heading', { name: 'Notes & Attachments (0)', exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Attachments (0)', exact: true })).toBeVisible();
   await headerButton(page, 'Delete').click();
   const english = page.getByRole('dialog', { name: 'Delete record' });
   await expect(english.getByTestId('delete-preview')).toHaveText(
@@ -403,8 +401,12 @@ test('メモ & 添付ファイル: add, drag & drop, limit, download, delete; Re
   const suffix = Date.now().toString(36);
   await logIn(page, ADMIN);
   const make = setup(page.request, cleanup, suffix);
-  const account = await make.record('Account', { Name: `E2E添付 ${suffix}` });
-  await openRecord(page, 'Account', account);
+  // Without activities both are in one section (with them: activities.spec.ts).
+  const { apiName } = await make.object('Notes', '添付テスト', 'Notes test', {
+    notesAndAttachments: true,
+  });
+  const record = await make.record(apiName, { Name: `E2E添付 ${suffix}` });
+  await openRecord(page, apiName, record);
   const section = page.getByTestId('notes-attachments');
   await expect(section.getByRole('heading', { level: 2 })).toHaveText('メモ & 添付ファイル (0)');
 
@@ -462,7 +464,7 @@ test('メモ & 添付ファイル: add, drag & drop, limit, download, delete; Re
 
   // The lists come from the server too; Read Only sees and downloads, nothing else.
   const readOnly = await pageAs(browser, READ_ONLY);
-  await openRecord(readOnly, 'Account', account);
+  await openRecord(readOnly, apiName, record);
   const readOnlySection = readOnly.getByTestId('notes-attachments');
   await expect(readOnlySection.getByRole('heading', { level: 2 })).toHaveText(
     'メモ & 添付ファイル (3)',

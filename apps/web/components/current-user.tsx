@@ -3,7 +3,10 @@
 import type { AuthMe } from '@novacrm/shared';
 import { createContext, type ReactNode, useContext } from 'react';
 
-type CurrentUser = AuthMe['user'];
+type CurrentUser = AuthMe['user'] & {
+  /** 「活動の編集」 of the profile: may create ToDos and events. */
+  editActivities: boolean;
+};
 
 const CurrentUserContext = createContext<CurrentUser | null>(null);
 

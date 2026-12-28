@@ -77,6 +77,8 @@ export interface ProfileSummary {
   description: string | null;
   isAdmin: boolean;
   isSystem: boolean;
+  /** 「活動の編集」: may create, change and delete ToDos and events. Always true for admins. */
+  editActivities: boolean;
 }
 
 /** Response of GET/PUT /profiles/:id/object-permissions. */
@@ -103,6 +105,8 @@ export const updateObjectPermissionsSchema = z.strictObject({
       }),
     )
     .max(MAX_PERMISSION_ROWS),
+  /** 「活動の編集」 of the profile; left out = unchanged. */
+  editActivities: z.boolean().optional(),
 });
 
 export type UpdateObjectPermissionsInput = z.output<typeof updateObjectPermissionsSchema>;

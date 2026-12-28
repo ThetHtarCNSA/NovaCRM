@@ -1,4 +1,4 @@
-import { DEFAULT_TIME_ZONE, formatAutoNumber } from '@novacrm/shared';
+import { formatAutoNumber, tenantTimeZone } from '@novacrm/shared';
 import { sql, type Transaction } from 'kysely';
 import type { Database } from '../../database/database';
 
@@ -15,7 +15,7 @@ const nextNumberSql = sql`coalesce(auto_number_next, (config ->> 'starting_numbe
  * (formats are validated when saved, so this is a programming error).
  */
 export function displayAutoNumber(format: string, n: number, date: Date): string {
-  const value = formatAutoNumber(format, n, date, DEFAULT_TIME_ZONE);
+  const value = formatAutoNumber(format, n, date, tenantTimeZone());
   if (value === null) throw new Error(`invalid auto number format or number: ${format} / ${n}`);
   return value;
 }

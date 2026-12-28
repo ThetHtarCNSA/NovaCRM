@@ -426,6 +426,7 @@ describe('GET /auth/me', () => {
         labelJa: '管理者',
         labelEn: 'Admin',
         isAdmin: true,
+        editActivities: true,
       },
       role: { id: expect.any(String), apiName: 'ceo', labelJa: '社長', labelEn: 'CEO' },
       locale: 'en',

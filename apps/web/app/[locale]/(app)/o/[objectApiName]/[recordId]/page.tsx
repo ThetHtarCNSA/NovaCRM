@@ -1,6 +1,7 @@
-import { type RecordDescribeField, userRefDisplay } from '@novacrm/shared';
+import { ACTIVITY_WHO_OBJECTS, type RecordDescribeField, userRefDisplay } from '@novacrm/shared';
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { ActivityPanel } from '@/components/activities/activity-panel';
 import { FieldValue } from '@/components/records/detail/field-value';
 import { HistorySection } from '@/components/records/detail/history-section';
 import { NotesAttachmentsSection } from '@/components/records/detail/notes-attachments-section';
@@ -14,6 +15,7 @@ import { cardClass } from '@/components/setup/styles';
 import { Link } from '@/i18n/navigation';
 import { localizedLabel, localizedPlural } from '@/lib/labels';
 import {
+  loadActivities,
   loadAttachments,
   loadDescribe,
   loadHistory,
@@ -29,7 +31,7 @@ import {
   stagePathField,
   storedStage,
 } from '@/lib/record-detail';
-import { formatDateTime, recordApiPath } from '@/lib/record-extras';
+import { formatDateTime, NO_FILES, NO_NOTES, recordApiPath } from '@/lib/record-extras';
 import { objectListPath } from '@/lib/record-list';
 
 type Props = {
@@ -46,7 +48,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
  * Record page (prototype "Record detail"): header with 編集 / 削除, highlights
  * panel, Opportunity stage path, the page layout's fields, the 作成者 /
  * 最終更新者 footer, related lists, メモ & 添付ファイル and 項目履歴 (the last two only
- * while the object's setting is on). Activity comes in Milestone 6.
+ * while the object's setting is on). Objects with Allow Activities have the
+ * activity panel on the right (below on narrow screens); the notes are then
+ * in its メモ tab.
  */
 export default async function RecordPage({ params }: Props) {
   const { locale, objectApiName, recordId } = await params;
@@ -56,12 +60,18 @@ export default async function RecordPage({ params }: Props) {
     loadDescribe(objectApiName, locale),
     loadRecord(objectApiName, recordId, locale),
   ]);
-  const [relatedLists, notes, attachments, history] = await Promise.all([
+  const [relatedLists, notes, attachments, history, upcoming, past] = await Promise.all([
     loadRelatedLists(describe.apiName, record.id, locale),
     describe.notesAndAttachments ? loadNotes(describe.apiName, record.id, locale) : null,
     describe.notesAndAttachments ? loadAttachments(describe.apiName, record.id, locale) : null,
     describe.trackFieldHistory ? loadHistory(describe.apiName, record.id, locale) : null,
+    describe.allowActivities
+      ? loadActivities(describe.apiName, record.id, 'upcoming', locale)
+      : null,
+    describe.allowActivities ? loadActivities(describe.apiName, record.id, 'past', locale) : null,
   ]);
+  const hasActivities = upcoming !== null && past !== null;
+  const notesPath = recordApiPath(describe.apiName, record.id);
   const parent = { objectApiName: describe.apiName, id: record.id, name: record.name };
   const highlights = highlightFields(describe);
   const fields = layoutFields(describe);
@@ -91,7 +101,9 @@ export default async function RecordPage({ params }: Props) {
   );
 
   return (
-    <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-4 p-5">
+    <div
+      className={`mx-auto flex w-full flex-col gap-4 p-5 ${hasActivities ? 'max-w-[1400px]' : 'max-w-[1100px]'}`}
+    >
       <RecordViewed objectApiName={describe.apiName} recordId={record.id} />
       <Link
         href={objectListPath(describe.apiName)}
@@ -146,71 +158,104 @@ export default async function RecordPage({ params }: Props) {
         />
       )}
 
-      <section className={`${cardClass} px-5 py-4`} aria-labelledby="record-details-heading">
-        <h2 id="record-details-heading" className="m-0 mb-3 text-base font-bold">
-          {t('details')}
-        </h2>
-        <dl className="m-0 grid gap-x-8 gap-y-3 sm:grid-cols-2" data-testid="record-details">
-          {fields.map((field) => (
-            <div
-              key={field.apiName}
-              className="min-w-0 border-b border-[#E5E5E5] pb-2"
-              data-field={field.apiName}
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
+        <div className="flex min-w-0 flex-1 flex-col gap-4">
+          <section className={`${cardClass} px-5 py-4`} aria-labelledby="record-details-heading">
+            <h2 id="record-details-heading" className="m-0 mb-3 text-base font-bold">
+              {t('details')}
+            </h2>
+            <dl className="m-0 grid gap-x-8 gap-y-3 sm:grid-cols-2" data-testid="record-details">
+              {fields.map((field) => (
+                <div
+                  key={field.apiName}
+                  className="min-w-0 border-b border-[#E5E5E5] pb-2"
+                  data-field={field.apiName}
+                >
+                  <dt className="flex items-center gap-1 text-xs text-[#5C5C5C]">
+                    <span>{label(field)}</span>
+                    {field.helpText && (
+                      <HelpTip id={`help-${field.apiName}`} text={field.helpText} />
+                    )}
+                  </dt>
+                  <dd className="m-0 min-h-5 text-sm">
+                    <FieldValue objectApiName={describe.apiName} record={record} field={field} />
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+
+          {footer.length > 0 && (
+            <dl
+              className="m-0 flex flex-wrap gap-x-10 gap-y-2 px-5 text-[13px]"
+              data-testid="record-footer"
             >
-              <dt className="flex items-center gap-1 text-xs text-[#5C5C5C]">
-                <span>{label(field)}</span>
-                {field.helpText && <HelpTip id={`help-${field.apiName}`} text={field.helpText} />}
-              </dt>
-              <dd className="m-0 min-h-5 text-sm">
-                <FieldValue objectApiName={describe.apiName} record={record} field={field} />
-              </dd>
-            </div>
+              {footer.map((row) => (
+                <div key={row.key} className="flex flex-wrap gap-x-2">
+                  <dt className="text-[#5C5C5C]">{row.label}</dt>
+                  <dd className="m-0">{row.text}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+
+          {relatedLists.map(({ list, describe: child }) => (
+            <RelatedListCard
+              key={`${list.objectApiName}.${list.fieldApiName}`}
+              parent={parent}
+              list={list}
+              describe={child}
+            />
           ))}
-        </dl>
-      </section>
 
-      {footer.length > 0 && (
-        <dl
-          className="m-0 flex flex-wrap gap-x-10 gap-y-2 px-5 text-[13px]"
-          data-testid="record-footer"
-        >
-          {footer.map((row) => (
-            <div key={row.key} className="flex flex-wrap gap-x-2">
-              <dt className="text-[#5C5C5C]">{row.label}</dt>
-              <dd className="m-0">{row.text}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
+          {notes && attachments && (
+            <NotesAttachmentsSection
+              key={record.id}
+              path={notesPath}
+              canEdit={describe.permissions.edit}
+              initialNotes={hasActivities ? NO_NOTES : notes}
+              initialFiles={attachments}
+              part={hasActivities ? 'files' : 'both'}
+            />
+          )}
 
-      {relatedLists.map(({ list, describe: child }) => (
-        <RelatedListCard
-          key={`${list.objectApiName}.${list.fieldApiName}`}
-          parent={parent}
-          list={list}
-          describe={child}
-        />
-      ))}
-
-      {notes && attachments && (
-        <NotesAttachmentsSection
-          key={record.id}
-          path={recordApiPath(describe.apiName, record.id)}
-          canEdit={describe.permissions.edit}
-          initialNotes={notes}
-          initialFiles={attachments}
-        />
-      )}
-
-      {history && (
-        <HistorySection
-          // Starts again from the newest rows when something was changed.
-          key={`${record.id}|${history.entries[0]?.id ?? ''}|${history.totalCount}`}
-          objectApiName={describe.apiName}
-          recordId={record.id}
-          initial={history}
-        />
-      )}
+          {history && (
+            <HistorySection
+              // Starts again from the newest rows when something was changed.
+              key={`${record.id}|${history.entries[0]?.id ?? ''}|${history.totalCount}`}
+              objectApiName={describe.apiName}
+              recordId={record.id}
+              initial={history}
+            />
+          )}
+        </div>
+        {hasActivities && (
+          <ActivityPanel
+            key={record.id}
+            record={{
+              id: record.id,
+              name: record.name,
+              objectApiName: describe.apiName,
+              isPerson:
+                !describe.isCustom &&
+                (ACTIVITY_WHO_OBJECTS as readonly string[]).includes(describe.apiName),
+            }}
+            initialUpcoming={upcoming}
+            initialPast={past}
+            notes={
+              notes && (
+                <NotesAttachmentsSection
+                  path={notesPath}
+                  canEdit={describe.permissions.edit}
+                  initialNotes={notes}
+                  initialFiles={NO_FILES}
+                  part="notes"
+                />
+              )
+            }
+          />
+        )}
+      </div>
     </div>
   );
 }
