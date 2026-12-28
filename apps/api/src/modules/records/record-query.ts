@@ -122,9 +122,13 @@ export function typedExpr(
       };
     case 'lookup':
     case 'master_detail':
-      // The related record's name.
+      // The related record's name. The cast is not leakproof, so under RLS it must be done apart
+      // (offset 0) or the primary key is not used: a scan of all records for every row.
       return {
-        expr: sql`(select rr.name from records rr where rr.id = (${text})::uuid and not rr.is_deleted) ${collate}`,
+        expr: sql`(
+          select rr.name from (select (${text})::uuid as id offset 0) k
+          join records rr on rr.id = k.id where not rr.is_deleted
+        ) ${collate}`,
         type: 'text',
       };
     default:

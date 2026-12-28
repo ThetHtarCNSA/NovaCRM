@@ -151,10 +151,13 @@ function referenceOrText(
     )`;
   }
   if (field.relatedObjectId) {
-    return sql<boolean>`exists (
-      select 1 from records rr
-      where rr.id = (${text})::uuid and not rr.is_deleted and ${compare(sql`rr.name`)}
-    )`;
+    // Not correlated: the matching records are looked up once, not for every row
+    // (under RLS the cast would keep PostgreSQL from using the primary key).
+    return sql<boolean>`((${text})::uuid in (
+      select rr.id from records rr
+      where rr.object_id = ${field.relatedObjectId}::uuid and not rr.is_deleted
+        and ${compare(sql`rr.name`)}
+    ))`;
   }
   return compare(text);
 }

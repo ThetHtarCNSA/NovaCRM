@@ -132,6 +132,15 @@ describe(`${ROWS} rows (limit ${LIMIT_MS} ms)`, () => {
       },
       null,
     ],
+    [
+      'filtered by a lookup',
+      {
+        ...summary,
+        groupings: [{ field: 'StageName' }],
+        conditions: [{ field: 'Account', operator: 'contains', values: ['会社1'] }],
+      },
+      null,
+    ],
   ])('%s', async (what, body, rowCount) => {
     const times: number[] = [];
     for (let i = 0; i < 4; i++) {
