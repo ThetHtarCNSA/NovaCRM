@@ -7,6 +7,7 @@ export * from './filter-logic';
 export * from './filters';
 export * from './formula';
 export * from './history';
+export * from './list-views';
 export * from './navigation';
 export * from './notes';
 export * from './objects';

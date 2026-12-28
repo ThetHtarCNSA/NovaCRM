@@ -208,6 +208,18 @@ export class PermissionService {
     return row?.edit_activities === true;
   }
 
+  /** 「データのエクスポート」 (profiles.export_data): may export lists and reports as CSV. */
+  async canExportData(ctx?: PermissionContext): Promise<boolean> {
+    const { trx, auth } = ctx ?? this.current();
+    if (auth.isAdmin) return true;
+    const row = await trx
+      .selectFrom('profiles')
+      .select('export_data')
+      .where('id', '=', auth.profileId)
+      .executeTakeFirst();
+    return row?.export_data === true;
+  }
+
   /**
    * Setup (metadata) changes — objects, fields, layouts — are for admin
    * profiles only. Controllers also use AdminGuard; this check keeps the

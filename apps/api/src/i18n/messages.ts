@@ -54,6 +54,13 @@ const ja = {
     'このレコードの所有者は主レコードの所有者と同じになるため、変更できません。主レコードの所有者を変更してください。',
   ACTIVITY_EDIT_DENIED: 'この活動を作成または変更する権限がありません。',
   SEARCH_TOO_BROAD: '検索条件をもう少し詳しく入力してください',
+  LIST_VIEW_NEEDS_FIX:
+    'このリストビューの絞り込み条件で使用している項目が削除されています。条件を修正してください。',
+  LIST_VIEW_NO_ACCESS:
+    'このリストビューの絞り込み条件には、参照権限のない項目が含まれているため表示できません。',
+  LIST_VIEW_LIMIT: '作成できるリストビューは1つのオブジェクトにつき{max}個までです。',
+  EXPORT_TOO_MANY_ROWS:
+    'エクスポートできるのは{max}件までです（現在{count}件）。条件で絞り込んでから再試行してください。',
   RECORD_DELETED: '「{name}」を削除しました。',
   RECORD_HISTORY_CREATED: '作成されました。',
   ATTACHMENT_TOO_LARGE: 'ファイルサイズは{max}MB以下にしてください。',
@@ -125,6 +132,7 @@ const ja = {
   FIELD_ASSIGNEE_NO_ACCESS: '任命先のユーザーには、関連するレコードの参照権限がありません。',
   FIELD_NOT_SORTABLE: 'この項目では並べ替えできません。',
   FIELD_NOT_FILTERABLE: 'この項目ではこの条件で絞り込みできません。',
+  FIELD_NOT_LIST_COLUMN: 'この項目は列に表示できません。',
   FIELD_INVALID_CURSOR:
     'ページ位置（cursor）が正しくありません。最初のページから取得し直してください。',
 } as const;
@@ -244,6 +252,13 @@ const en: Record<MessageKey, string> = {
   FIELD_ASSIGNEE_NO_ACCESS: 'The assigned user does not have read access to the related record.',
   FIELD_NOT_SORTABLE: 'Records cannot be sorted by this field.',
   FIELD_NOT_FILTERABLE: 'This filter is not available for this field.',
+  FIELD_NOT_LIST_COLUMN: 'This field cannot be shown as a column.',
+  LIST_VIEW_NEEDS_FIX: 'A filter of this list view uses a deleted field. Please fix the filter.',
+  LIST_VIEW_NO_ACCESS:
+    'This list view cannot be shown because a filter uses a field you do not have access to.',
+  LIST_VIEW_LIMIT: 'You can create at most {max} list views per object.',
+  EXPORT_TOO_MANY_ROWS:
+    'At most {max} records can be exported (now {count}). Filter the list and try again.',
   FIELD_INVALID_CURSOR: 'The page cursor is not valid. Start again from the first page.',
 };
 

@@ -22,7 +22,7 @@ export const SEARCH_LIMITS = {
   suggestLimit: 8,
   /** Records per object and page of the results page. */
   pageSize: 10,
-  /** 最近使ったデータ: shown / kept per user. */
+  /** 最近使ったデータ: shown / kept per user and object. */
   recentLimit: 10,
   recentKept: 50,
   /** Time limit of a search in the database. */

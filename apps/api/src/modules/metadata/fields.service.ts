@@ -5,10 +5,12 @@ import {
   extractFieldReferences,
   FIELD_TYPES,
   type FieldDetail,
+  type FieldListViewUsage,
   type FieldPermissionInput,
   type FieldReference,
   type FieldTypeKey,
   fieldOptionIssues,
+  formatUserName,
   type FormulaReturnType,
   HISTORY_LIMITS,
   isComputedField,
@@ -489,7 +491,8 @@ export class FieldsService {
     if (referencedBy.length > 0) {
       throw new AppError(409, 'FIELD_IN_USE', {}, [], { referencedBy });
     }
-    // The trigger of migration 0008 drops the field's unique index with it.
+    // The trigger of migration 0008 drops the field's unique index with it. List views lose
+    // the column; a filter on the field makes its view "needs fixing" (migration 0017).
     await trx.deleteFrom('field_definitions').where('id', '=', field.id).execute();
     await removeFieldValues(trx, object.id, field.api_name);
     // The object's other master-detail field (if any) now decides the owners.
@@ -497,6 +500,54 @@ export class FieldsService {
       const { tenantId, userId } = this.tenantDb.auth();
       await syncOwnersOfObject(trx, { tenantId, userId, now: new Date() }, object.id);
     }
+  }
+
+  /**
+   * Every list view (of any user) that uses the field. Admins only: the names
+   * and owners of private views are shown so the admin can tell them.
+   */
+  async listViewUsage(objectApiName: string, fieldApiName: string): Promise<FieldListViewUsage[]> {
+    this.permissions.assertCanCustomize();
+    const trx = this.tenantDb.trx();
+    const { userId } = this.tenantDb.auth();
+    const object = await findObject(trx, objectApiName);
+    const field = await findField(trx, object.id, fieldApiName);
+    const reader = await trx
+      .selectFrom('users')
+      .select('locale')
+      .where('id', '=', userId)
+      .executeTakeFirst();
+    const inFilter = sql<boolean>`exists (
+      select 1 from list_view_filters f where f.list_view_id = v.id and f.field_id = ${field.id}
+    )`;
+    const rows = await trx
+      .selectFrom('list_views as v')
+      .innerJoin('users as u', 'u.id', 'v.owner_id')
+      .select(['v.id', 'v.name', 'v.shared', 'u.last_name', 'u.first_name'])
+      .select(inFilter.as('in_filter'))
+      .where('v.object_id', '=', object.id)
+      .where(
+        sql<boolean>`(
+          ${inFilter}
+          or ${field.id} in (v.sort_field_id, v.kanban_group_field_id, v.kanban_sum_field_id)
+          or exists (
+            select 1 from list_view_columns c where c.list_view_id = v.id and c.field_id = ${field.id}
+          )
+        )`,
+      )
+      .orderBy('v.name')
+      .orderBy('v.id')
+      .execute();
+    return rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      shared: r.shared,
+      ownerName: formatUserName(
+        { lastName: r.last_name, firstName: r.first_name },
+        reader?.locale ?? 'ja',
+      ),
+      inFilter: r.in_filter,
+    }));
   }
 
   /**

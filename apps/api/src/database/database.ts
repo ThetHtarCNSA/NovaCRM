@@ -1,6 +1,9 @@
 import { type ColumnType, type Generated, Kysely, PostgresDialect } from 'kysely';
 import type {
+  BuiltInListView,
   FieldTypeKey,
+  FilterOperator,
+  ListViewDisplay,
   LocalizedText,
   NavCustomLabel,
   RollUpRecalcStatus,
@@ -45,6 +48,8 @@ export interface ProfilesTable extends TenantScoped {
   view_encrypted_data: Generated<boolean>;
   /** 「活動の編集」: may create and change ToDos and events. */
   edit_activities: Generated<boolean>;
+  /** 「データのエクスポート」: may export lists and reports as CSV. */
+  export_data: Generated<boolean>;
 }
 
 export interface RolesTable extends TenantScoped {
@@ -324,12 +329,55 @@ export interface UserNavigationItemsTable {
   custom_label: ColumnType<NavCustomLabel | null, string | null, string | null>;
 }
 
-/** Last time a user opened a record (最近使ったデータ, at most SEARCH_LIMITS.recentKept per user). */
+/** Last time a user opened a record (最近使ったデータ, at most SEARCH_LIMITS.recentKept per user and object). */
 export interface RecentRecordsTable {
   tenant_id: string;
   user_id: string;
   record_id: string;
   viewed_at: Generated<Date>;
+}
+
+/** A list view a user created; the built-in ones are not stored. */
+export interface ListViewsTable extends TenantScoped {
+  object_id: string;
+  owner_id: string;
+  name: string;
+  shared: Generated<boolean>;
+  filter_logic: string | null;
+  sort_field_id: string | null;
+  sort_dir: Generated<'asc' | 'desc'>;
+  kanban_group_field_id: string | null;
+  kanban_sum_field_id: string | null;
+}
+
+export interface ListViewColumnsTable {
+  tenant_id: string;
+  list_view_id: string;
+  object_id: string;
+  field_id: string;
+  sort_order: number;
+}
+
+export interface ListViewFiltersTable {
+  tenant_id: string;
+  list_view_id: string;
+  object_id: string;
+  /** 1-based number used in list_views.filter_logic. */
+  position: number;
+  /** Null when the field was deleted: the view needs fixing. */
+  field_id: string | null;
+  operator: FilterOperator;
+  filter_values: ColumnType<string[], string, string>;
+}
+
+/** The view a user used last on an object: a built-in one or a list_views row. */
+export interface UserListViewStateTable {
+  tenant_id: string;
+  user_id: string;
+  object_id: string;
+  built_in: BuiltInListView | null;
+  list_view_id: string | null;
+  display: Generated<ListViewDisplay>;
 }
 
 // record_search is not listed: the app role cannot read it (only search_records() can).
@@ -355,6 +403,10 @@ export interface Database {
   nav_default_items: NavDefaultItemsTable;
   user_navigation_items: UserNavigationItemsTable;
   recent_records: RecentRecordsTable;
+  list_views: ListViewsTable;
+  list_view_columns: ListViewColumnsTable;
+  list_view_filters: ListViewFiltersTable;
+  user_list_view_state: UserListViewStateTable;
 }
 
 export function createDatabase(connectionString: string, maxConnections = 10): Kysely<Database> {
