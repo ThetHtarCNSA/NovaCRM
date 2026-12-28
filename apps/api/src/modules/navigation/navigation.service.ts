@@ -1,11 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import type {
-  DefaultNavigation,
-  NavCustomLabel,
-  Navigation,
-  NavigationTab,
-  UpdateDefaultNavigationInput,
-  UpdateNavigationInput,
+import {
+  type DefaultNavigation,
+  NAV_PAGES,
+  type NavCustomLabel,
+  type Navigation,
+  type NavigationTab,
+  type NavItemType,
+  type UpdateDefaultNavigationInput,
+  type UpdateNavigationInput,
 } from '@novacrm/shared';
 import { type Selectable, sql } from 'kysely';
 import { AppError } from '../../common/app-error';
@@ -15,7 +17,35 @@ import { PermissionService } from '../permissions/permission.service';
 import { arrangeNavigation, mergeOrder } from './navigation-order';
 
 type ObjectRow = Selectable<ObjectDefinitionsTable>;
-type UserItem = Pick<Selectable<UserNavigationItemsTable>, 'object_id' | 'hidden' | 'custom_label'>;
+type UserItem = Pick<Selectable<UserNavigationItemsTable>, 'hidden' | 'custom_label'> & {
+  key: string;
+};
+
+/**
+ * Something that can be a tab. `key` names it while ordering: the object's id,
+ * or the page's "@reports" / "@dashboards" (which is also its API name).
+ */
+type NavItem = Omit<NavigationTab, 'hidden' | 'customLabel'> & { key: string };
+
+const PAGES: readonly NavItem[] = NAV_PAGES.map((page) => ({
+  key: page.apiName,
+  ...page,
+  pluralJa: page.labelJa,
+  pluralEn: page.labelEn,
+  color: null,
+  inDevelopment: false,
+}));
+
+const keyOf = (row: { item_type: NavItemType; object_id: string | null }): string =>
+  row.object_id ?? PAGES.find((p) => p.itemType === row.item_type)!.key;
+
+/** The columns that say which item a row is. */
+function itemColumns(key: string): { item_type: NavItemType; object_id: string | null } {
+  const page = PAGES.find((p) => p.key === key);
+  return page
+    ? { item_type: page.itemType, object_id: null }
+    : { item_type: 'object', object_id: key };
+}
 
 /** Main navigation: the tenant default and each user's own (milestone 6-A). */
 @Injectable()
@@ -27,24 +57,22 @@ export class NavigationService {
 
   /** The caller's tabs. Personal items are ignored while the tenant setting is off. */
   async mine(): Promise<Navigation> {
-    const objects = await this.openObjects();
+    const available = await this.openItems();
     const defaults = await this.defaultItems();
     const editable = await this.personalizationAllowed();
     const personal = editable ? await this.userItems() : [];
 
-    const byId = new Map(objects.map((o) => [o.id, o]));
-    const labels = new Map(personal.map((i) => [i.object_id, i.custom_label]));
+    const byKey = new Map(available.map((i) => [i.key, i]));
+    const labels = new Map(personal.map((i) => [i.key, i.custom_label]));
     const items = arrangeNavigation(
-      objects.map((o) => o.id),
+      available.map((i) => i.key),
       defaults,
-      personal.map((i) => ({ objectId: i.object_id, hidden: i.hidden })),
+      personal,
     );
     return {
-      tabs: items.map((i) =>
-        toTab(byId.get(i.objectId)!, i.hidden, labels.get(i.objectId) ?? null),
-      ),
+      tabs: items.map((i) => toTab(byKey.get(i.key)!, i.hidden, labels.get(i.key) ?? null)),
       editable,
-      defaultTabs: defaults.flatMap((id) => byId.get(id)?.api_name ?? []),
+      defaultTabs: defaults.flatMap((key) => byKey.get(key)?.apiName ?? []),
     };
   }
 
@@ -54,20 +82,18 @@ export class NavigationService {
     const { tenantId, userId } = this.tenantDb.auth();
     await this.lockUser();
 
-    const idByName = new Map((await this.openObjects()).map((o) => [o.api_name, o.id]));
+    const keyByName = new Map((await this.openItems()).map((i) => [i.apiName, i.key]));
     const current = await this.userItems();
-    const items = new Map(
-      current.map((i) => [i.object_id, { hidden: i.hidden, label: i.custom_label }]),
-    );
+    const items = new Map(current.map((i) => [i.key, { hidden: i.hidden, label: i.custom_label }]));
     const sent = input.tabs.flatMap((t) => {
-      const id = idByName.get(t.apiName);
-      return id ? [{ id, hidden: t.hidden, label: t.customLabel }] : [];
+      const key = keyByName.get(t.apiName);
+      return key ? [{ key, hidden: t.hidden, label: t.customLabel }] : [];
     });
-    for (const { id, hidden, label } of sent) items.set(id, { hidden, label });
+    for (const { key, hidden, label } of sent) items.set(key, { hidden, label });
     const order = await this.lockExisting(
       mergeOrder(
-        current.map((i) => i.object_id),
-        sent.map((i) => i.id),
+        current.map((i) => i.key),
+        sent.map((i) => i.key),
       ),
     );
 
@@ -76,12 +102,12 @@ export class NavigationService {
       await trx
         .insertInto('user_navigation_items')
         .values(
-          order.map((id, i) => {
-            const { hidden, label } = items.get(id)!;
+          order.map((key, i) => {
+            const { hidden, label } = items.get(key)!;
             return {
               tenant_id: tenantId,
               user_id: userId,
-              object_id: id,
+              ...itemColumns(key),
               sort_order: (i + 1) * 10,
               hidden,
               custom_label: label && JSON.stringify(label),
@@ -105,17 +131,17 @@ export class NavigationService {
     return this.mine();
   }
 
-  /** Setup > Navigation: every object with a tab (AdminGuard on the route). */
+  /** Setup > Navigation: every object with a tab and the pages (AdminGuard on the route). */
   async tenantDefault(): Promise<DefaultNavigation> {
-    const objects = await this.tabObjects();
-    const byId = new Map(objects.map((o) => [o.id, o]));
+    const available = [...(await this.tabObjects()).map(toItem), ...PAGES];
+    const byKey = new Map(available.map((i) => [i.key, i]));
     const items = arrangeNavigation(
-      objects.map((o) => o.id),
+      available.map((i) => i.key),
       await this.defaultItems(),
       [],
     );
     return {
-      tabs: items.map((i) => toTab(byId.get(i.objectId)!, i.hidden, null)),
+      tabs: items.map((i) => toTab(byKey.get(i.key)!, i.hidden, null)),
       allowPersonalization: await this.personalizationAllowed(),
     };
   }
@@ -134,28 +160,44 @@ export class NavigationService {
       )
       .execute();
 
-    const idByName = new Map((await this.tabObjects()).map((o) => [o.api_name, o.id]));
+    const keyByName = new Map(
+      [...(await this.tabObjects()).map(toItem), ...PAGES].map((i) => [i.apiName, i.key]),
+    );
     const sent = input.tabs.flatMap((t) => {
-      const id = idByName.get(t.apiName);
-      return id ? [{ id, hidden: t.hidden }] : [];
+      const key = keyByName.get(t.apiName);
+      return key ? [{ key, hidden: t.hidden }] : [];
     });
-    const removed = new Set(sent.filter((i) => i.hidden).map((i) => i.id));
+    const removed = new Set(sent.filter((i) => i.hidden).map((i) => i.key));
     const current = await this.defaultItems();
     const order = await this.lockExisting(
       mergeOrder(
-        current.filter((id) => !removed.has(id)),
-        sent.filter((i) => !i.hidden).map((i) => i.id),
+        current.filter((key) => !removed.has(key)),
+        sent.filter((i) => !i.hidden).map((i) => i.key),
       ),
     );
 
+    // Only the items read above: an object created meanwhile keeps its new row.
     if (current.length > 0) {
-      await trx.deleteFrom('nav_default_items').where('object_id', 'in', current).execute();
+      const objectIds = current.filter((key) => itemColumns(key).item_type === 'object');
+      await trx
+        .deleteFrom('nav_default_items')
+        .where((eb) =>
+          eb.or([
+            eb('item_type', '!=', 'object'),
+            ...(objectIds.length > 0 ? [eb('object_id', 'in', objectIds)] : []),
+          ]),
+        )
+        .execute();
     }
     if (order.length > 0) {
       await trx
         .insertInto('nav_default_items')
         .values(
-          order.map((id, i) => ({ tenant_id: tenantId, object_id: id, sort_order: (i + 1) * 10 })),
+          order.map((key, i) => ({
+            tenant_id: tenantId,
+            ...itemColumns(key),
+            sort_order: (i + 1) * 10,
+          })),
         )
         .execute();
     }
@@ -199,27 +241,33 @@ export class NavigationService {
     return open;
   }
 
-  /** Object ids of the default navigation, in order. */
+  /** The caller's objects, then the pages: everybody may open those. */
+  private async openItems(): Promise<NavItem[]> {
+    return [...(await this.openObjects()).map(toItem), ...PAGES];
+  }
+
+  /** Keys of the default navigation, in order. */
   private async defaultItems(): Promise<string[]> {
     const rows = await this.tenantDb
       .trx()
       .selectFrom('nav_default_items')
-      .select('object_id')
+      .select(['item_type', 'object_id'])
       .orderBy('sort_order')
       // Ids are UUID v7: objects created at the same moment stay in creation order.
       .orderBy('object_id')
       .execute();
-    return rows.map((r) => r.object_id);
+    return rows.map(keyOf);
   }
 
-  private userItems(): Promise<UserItem[]> {
-    return this.tenantDb
+  private async userItems(): Promise<UserItem[]> {
+    const rows = await this.tenantDb
       .trx()
       .selectFrom('user_navigation_items')
-      .select(['object_id', 'hidden', 'custom_label'])
+      .select(['item_type', 'object_id', 'hidden', 'custom_label'])
       .where('user_id', '=', this.tenantDb.auth().userId)
       .orderBy('sort_order')
       .execute();
+    return rows.map((r) => ({ key: keyOf(r), hidden: r.hidden, custom_label: r.custom_label }));
   }
 
   private async personalizationAllowed(): Promise<boolean> {
@@ -238,11 +286,12 @@ export class NavigationService {
   }
 
   /**
-   * Keeps the ids of objects that still exist and locks them, so they cannot
-   * be deleted before the save ends; a delete under way is waited for.
+   * Keeps the pages and the objects that still exist, and locks the objects, so they
+   * cannot be deleted before the save ends; a delete under way is waited for.
    */
-  private async lockExisting(objectIds: string[]): Promise<string[]> {
-    if (objectIds.length === 0) return [];
+  private async lockExisting(keys: string[]): Promise<string[]> {
+    const objectIds = keys.filter((key) => itemColumns(key).item_type === 'object');
+    if (objectIds.length === 0) return keys;
     const rows = await this.tenantDb
       .trx()
       .selectFrom('object_definitions')
@@ -251,8 +300,8 @@ export class NavigationService {
       .orderBy('id')
       .forKeyShare()
       .execute();
-    const existing = new Set(rows.map((r) => r.id));
-    return objectIds.filter((id) => existing.has(id));
+    const existing = new Set([...rows.map((r) => r.id), ...PAGES.map((p) => p.key)]);
+    return keys.filter((key) => existing.has(key));
   }
 
   /** Two saves of one user (two browser tabs) run one after the other. */
@@ -264,16 +313,22 @@ export class NavigationService {
   }
 }
 
-function toTab(o: ObjectRow, hidden: boolean, customLabel: NavCustomLabel | null): NavigationTab {
-  return {
-    apiName: o.api_name,
-    labelJa: o.label_ja,
-    labelEn: o.label_en,
-    pluralJa: o.plural_ja,
-    pluralEn: o.plural_en,
-    color: o.color,
-    inDevelopment: o.deployment_status === 'in_development',
-    hidden,
-    customLabel,
-  };
+const toItem = (o: ObjectRow): NavItem => ({
+  key: o.id,
+  itemType: 'object',
+  apiName: o.api_name,
+  labelJa: o.label_ja,
+  labelEn: o.label_en,
+  pluralJa: o.plural_ja,
+  pluralEn: o.plural_en,
+  color: o.color,
+  inDevelopment: o.deployment_status === 'in_development',
+});
+
+function toTab(
+  { key: _key, ...item }: NavItem,
+  hidden: boolean,
+  customLabel: NavCustomLabel | null,
+): NavigationTab {
+  return { ...item, hidden, customLabel };
 }

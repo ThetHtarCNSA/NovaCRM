@@ -8,6 +8,7 @@ import { HealthModule } from './health/health.module';
 import { ActivitiesModule } from './modules/activities/activities.module';
 import { AuthGuard } from './modules/auth/auth.guard';
 import { AuthModule } from './modules/auth/auth.module';
+import { DashboardsModule } from './modules/dashboards/dashboards.module';
 import { MetadataModule } from './modules/metadata/metadata.module';
 import { NavigationModule } from './modules/navigation/navigation.module';
 import { PermissionsModule } from './modules/permissions/permissions.module';
@@ -33,6 +34,7 @@ import { StorageModule } from './storage/storage.module';
     ActivitiesModule,
     TenantSettingsModule,
     ReportsModule,
+    DashboardsModule,
   ],
   providers: [
     // Order matters: the guard authenticates first, then the interceptor

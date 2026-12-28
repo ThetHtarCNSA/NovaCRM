@@ -1,7 +1,7 @@
-/** Order of navigation items (object ids), without the database: unit-tested. */
+/** Order of navigation items (keys: object ids, or "@reports" / "@dashboards"), without the database: unit-tested. */
 
 export interface UserNavItem {
-  objectId: string;
+  key: string;
   hidden: boolean;
 }
 
@@ -20,15 +20,15 @@ export function arrangeNavigation(
   personal: readonly UserNavItem[],
 ): UserNavItem[] {
   const open = new Set(available);
-  const own = new Set(personal.map((i) => i.objectId));
+  const own = new Set(personal.map((i) => i.key));
   const shown = [
-    ...personal.filter((i) => !i.hidden).map((i) => i.objectId),
+    ...personal.filter((i) => !i.hidden).map((i) => i.key),
     ...defaults.filter((id) => !own.has(id)),
   ].filter((id) => open.has(id));
   const inBar = new Set(shown);
   return [
-    ...shown.map((objectId) => ({ objectId, hidden: false })),
-    ...available.filter((id) => !inBar.has(id)).map((objectId) => ({ objectId, hidden: true })),
+    ...shown.map((key) => ({ key, hidden: false })),
+    ...available.filter((id) => !inBar.has(id)).map((key) => ({ key, hidden: true })),
   ];
 }
 

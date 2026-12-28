@@ -233,6 +233,8 @@ export async function provisionTenant(
   ]);
   // Only those that do not exist yet (migration 0018).
   await sql`select provision_sample_reports(${tenantId}::uuid)`.execute(trx);
+  // The default dashboard uses them (migration 0019).
+  await sql`select provision_sample_dashboard(${tenantId}::uuid)`.execute(trx);
   return { profileIds, objectIds, fieldIds };
 }
 

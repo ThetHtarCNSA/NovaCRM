@@ -1,6 +1,7 @@
 export * from './activities';
 export * from './api-error';
 export * from './auth';
+export * from './dashboards';
 export * from './field-types';
 export * from './fields';
 export * from './filter-logic';

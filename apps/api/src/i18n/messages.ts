@@ -69,6 +69,14 @@ const ja = {
     'グループが{max}個を超えています。グループ化する項目を変更するか、条件で絞り込んでください。',
   REPORT_TIMEOUT:
     'レポートの集計に時間がかかりすぎたため中止しました。条件で絞り込んでから再試行してください。',
+  DASHBOARD_LIMIT: '作成できる非公開ダッシュボードは{max}個までです。',
+  DASHBOARD_IS_DEFAULT:
+    'このダッシュボードはデフォルトに設定されているため、削除や非公開への変更はできません。先に別のダッシュボードをデフォルトに設定してください。',
+  DASHBOARD_DEFAULT_NOT_PUBLIC: 'デフォルトに設定できるのは公開ダッシュボードのみです。',
+  DASHBOARD_REPORT_NOT_PUBLIC: '公開ダッシュボードで使用できるのは公開レポートのみです。',
+  DASHBOARD_REPORT_NOT_GROUPED:
+    'グラフには、グループ化されたレポート（サマリー形式）を選択してください。',
+  DASHBOARD_COMPONENTS_OVERLAP: 'コンポーネントが重なっています。',
   RECORD_DELETED: '「{name}」を削除しました。',
   RECORD_HISTORY_CREATED: '作成されました。',
   ATTACHMENT_TOO_LARGE: 'ファイルサイズは{max}MB以下にしてください。',
@@ -271,6 +279,13 @@ const en: Record<MessageKey, string> = {
   REPORT_TOO_MANY_GROUPS:
     'There are more than {max} groups. Group by another field or filter the report.',
   REPORT_TIMEOUT: 'The report took too long and was stopped. Filter the report and try again.',
+  DASHBOARD_LIMIT: 'You can create at most {max} private dashboards.',
+  DASHBOARD_IS_DEFAULT:
+    'This is the default dashboard, so it cannot be deleted or made private. Set another dashboard as the default first.',
+  DASHBOARD_DEFAULT_NOT_PUBLIC: 'Only a public dashboard can be the default.',
+  DASHBOARD_REPORT_NOT_PUBLIC: 'A public dashboard can only use public reports.',
+  DASHBOARD_REPORT_NOT_GROUPED: 'Choose a grouped report (summary format) for a chart.',
+  DASHBOARD_COMPONENTS_OVERLAP: 'The components overlap.',
   LIST_VIEW_LIMIT: 'You can create at most {max} list views per object.',
   EXPORT_TOO_MANY_ROWS:
     'At most {max} records can be exported (now {count}). Filter the list and try again.',

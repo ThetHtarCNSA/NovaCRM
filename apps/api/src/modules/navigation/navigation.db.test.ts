@@ -68,8 +68,12 @@ async function nav(token: string): Promise<Navigation> {
   expect(res.status).toBe(200);
   return res.body;
 }
+/** Objects only; the pages have their own tests ("pages"). */
 const names = (n: Pick<Navigation, 'tabs'>, hidden = false) =>
-  n.tabs.filter((t) => t.hidden === hidden).map((t) => t.apiName);
+  n.tabs.filter((t) => t.hidden === hidden && t.itemType === 'object').map((t) => t.apiName);
+/** Every item, pages included. */
+const allShown = async (token: string) =>
+  (await nav(token)).tabs.filter((t) => !t.hidden).map((t) => t.apiName);
 const shown = async (token: string) => names(await nav(token));
 
 type SaveTab = UpdateNavigationRequest['tabs'][number];
@@ -108,7 +112,7 @@ beforeAll(async () => {
 
 // Every test starts from the standard default, with nobody personalized.
 beforeEach(async () => {
-  await saveDefault(visible(...STANDARD));
+  await saveDefault(visible(...STANDARD, '@reports', '@dashboards'));
   await reset(adminA);
   await reset(standardA);
 });
@@ -130,7 +134,7 @@ describe('personal navigation', () => {
     for (const n of [res.body, await nav(standardA)]) {
       expect(names(n)).toEqual(['Opportunity', 'Account', 'Contact']);
       expect(names(n, true)).toEqual(['Lead']);
-      expect(n.defaultTabs).toEqual(STANDARD);
+      expect(n.defaultTabs).toEqual([...STANDARD, '@reports', '@dashboards']);
     }
     expect(await shown(adminA)).toEqual(STANDARD);
     expect(await shown(adminB)).toEqual(STANDARD);
@@ -273,6 +277,52 @@ describe('an object deleted while a navigation is being saved', () => {
   });
 });
 
+describe('pages: レポート and ダッシュボード', () => {
+  const PAGES = ['@reports', '@dashboards'];
+
+  it('are items after the objects of the default, for everybody', async () => {
+    const { tabs, defaultTabs } = await nav(standardA);
+    expect(await allShown(standardA)).toEqual([...STANDARD, ...PAGES]);
+    expect(defaultTabs).toEqual([...STANDARD, ...PAGES]);
+    expect(tabs.find((t) => t.apiName === '@reports')).toMatchObject({
+      itemType: 'reports',
+      pluralJa: 'レポート',
+      pluralEn: 'Reports',
+    });
+    // Every tenant has them.
+    expect(await allShown(adminB)).toEqual([...STANDARD, ...PAGES]);
+  });
+
+  it('a user moves, renames and removes them; reset brings them back', async () => {
+    const res = await save(standardA, [
+      { apiName: '@dashboards', hidden: false, customLabel: { ja: '数字', en: null } },
+      ...visible('Lead'),
+      ...hidden('Account', 'Contact', 'Opportunity', '@reports'),
+    ]);
+    expect(res.status).toBe(200);
+    expect(await allShown(standardA)).toEqual(['@dashboards', 'Lead']);
+    expect((await nav(standardA)).tabs[0]).toMatchObject({
+      customLabel: { ja: '数字', en: null },
+      hidden: false,
+    });
+    expect((await nav(standardA)).tabs.find((t) => t.apiName === '@reports')?.hidden).toBe(true);
+    expect(await allShown(adminA)).toEqual([...STANDARD, ...PAGES]);
+    await reset(standardA);
+    expect(await allShown(standardA)).toEqual([...STANDARD, ...PAGES]);
+  });
+
+  it('an admin changes them in the default; twice in one list is refused', async () => {
+    await saveDefault([...visible('@dashboards', ...STANDARD), ...hidden('@reports')]);
+    try {
+      expect(await allShown(standardA)).toEqual(['@dashboards', ...STANDARD]);
+    } finally {
+      await saveDefault(visible(...STANDARD, ...PAGES));
+    }
+    expect((await saveDefault(visible('@reports', '@reports'))).status).toBe(400);
+    expect(await allShown(standardA)).toEqual([...STANDARD, ...PAGES]);
+  });
+});
+
 describe('tenant default', () => {
   it('admins change it; only users who have not personalized follow', async () => {
     await save(adminA, [...visible('Contact', 'Account', 'Lead'), ...hidden('Opportunity')]);
@@ -343,9 +393,10 @@ describe('RLS', () => {
     await save(standardA, visible(...STANDARD));
     await withTenant(appDb, B.tenantId, async (trx) => {
       expect(await trx.selectFrom('user_navigation_items').selectAll().execute()).toEqual([]);
-      expect(await trx.selectFrom('tenant_settings').selectAll().execute()).toEqual([]);
+      const settings = await trx.selectFrom('tenant_settings').select('tenant_id').execute();
+      expect(settings).toEqual([{ tenant_id: B.tenantId }]);
       const defaults = await trx.selectFrom('nav_default_items').selectAll().execute();
-      expect(defaults).toHaveLength(STANDARD.length);
+      expect(defaults).toHaveLength(STANDARD.length + 2);
       expect(defaults.every((r) => r.tenant_id === B.tenantId)).toBe(true);
     });
     for (const table of [

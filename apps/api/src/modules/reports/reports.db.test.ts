@@ -458,16 +458,25 @@ describe('relative dates', () => {
 describe('folders', () => {
   const tabular = () => ({ objectApiName: deal, format: 'tabular' });
 
-  it('four public samples for every tenant', async () => {
+  it('public samples for every tenant', async () => {
     const samples = (await list(standardA)).filter((r) => r.ownerName === null);
     expect(samples.map((r) => r.name).sort()).toEqual(
-      ['フェーズ別 商談', '担当者別 商談', '業種別 取引先', '状況別 リード'].sort(),
+      [
+        'フェーズ別 商談',
+        '担当者別 商談',
+        '業種別 取引先',
+        '状況別 リード',
+        // For the default dashboard (6-G): numbers without a chart of their own.
+        'オープン商談',
+        '成約商談（今年度）',
+        '新規リード',
+      ].sort(),
     );
-    for (const { id, folder, editable } of samples) {
+    for (const { id, folder, editable, format } of samples) {
       expect([folder, editable]).toEqual(['public', false]);
       const result = await ok(runSaved(id, standardA));
       expect(result.columns.length).toBeGreaterThan(3);
-      expect(result.chart).not.toBeNull();
+      expect(result.chart !== null).toBe(format === 'summary');
     }
   });
 

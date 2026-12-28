@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { arrangeNavigation, mergeOrder } from './navigation-order';
 
-const item = (objectId: string, hidden = false) => ({ objectId, hidden });
+const item = (key: string, hidden = false) => ({ key, hidden });
 
 describe('arrangeNavigation', () => {
   it('uses the default when the user has not personalized', () => {

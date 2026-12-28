@@ -1,11 +1,13 @@
 import { type ColumnType, type Generated, Kysely, PostgresDialect } from 'kysely';
 import type {
   BuiltInListView,
+  DashboardComponentType,
   FieldTypeKey,
   FilterOperator,
   ListViewDisplay,
   LocalizedText,
   NavCustomLabel,
+  NavItemType,
   ReportChartType,
   ReportDateUnit,
   ReportFolder,
@@ -318,21 +320,28 @@ export interface TenantSettingsTable {
   allow_nav_personalization: Generated<boolean>;
   /** 1–12; April by default. */
   fiscal_year_start_month: Generated<number>;
+  /** Always a public dashboard. Null: the home page shows none. */
+  default_dashboard_id: string | null;
   updated_at: Timestamp;
 }
 
-/** Default navigation: only the objects shown. New tabs are appended by a trigger. */
+/** Default navigation: only the items shown. New tabs are appended by a trigger. */
 export interface NavDefaultItemsTable {
+  id: Generated<string>;
   tenant_id: string;
-  object_id: string;
+  item_type: Generated<NavItemType>;
+  /** Null for the pages (レポート, ダッシュボード). */
+  object_id: string | null;
   sort_order: number;
 }
 
 /** Navigation of one user. Users without rows use the default. */
 export interface UserNavigationItemsTable {
+  id: Generated<string>;
   tenant_id: string;
   user_id: string;
-  object_id: string;
+  item_type: Generated<NavItemType>;
+  object_id: string | null;
   sort_order: number;
   hidden: Generated<boolean>;
   custom_label: ColumnType<NavCustomLabel | null, string | null, string | null>;
@@ -442,6 +451,41 @@ export interface ReportSummariesTable extends ReportPart {
   fn: ReportSummaryFunction;
 }
 
+export interface DashboardsTable extends TenantScoped {
+  /** Null only for the sample dashboard. */
+  owner_id: string | null;
+  folder: ReportFolder;
+  sample_key: string | null;
+  name: string;
+  name_en: string | null;
+  description: string | null;
+}
+
+export interface DashboardComponentsTable {
+  id: Generated<string>;
+  tenant_id: string;
+  dashboard_id: string;
+  /** Null: the report was deleted, the component needs fixing. */
+  report_id: string | null;
+  type: DashboardComponentType;
+  title: string;
+  title_en: string | null;
+  measure_fn: 'count' | ReportSummaryFunction;
+  /** Null with another function than count: the field was deleted. */
+  measure_field_id: string | null;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** The dashboard a user chose for the home page; no row = the tenant's default. */
+export interface UserHomeSettingsTable {
+  tenant_id: string;
+  user_id: string;
+  dashboard_id: string;
+}
+
 // record_search is not listed: the app role cannot read it (only search_records() can).
 export interface Database {
   tenants: TenantsTable;
@@ -474,6 +518,9 @@ export interface Database {
   report_filters: ReportFiltersTable;
   report_groupings: ReportGroupingsTable;
   report_summaries: ReportSummariesTable;
+  dashboards: DashboardsTable;
+  dashboard_components: DashboardComponentsTable;
+  user_home_settings: UserHomeSettingsTable;
 }
 
 export function createDatabase(connectionString: string, maxConnections = 10): Kysely<Database> {
