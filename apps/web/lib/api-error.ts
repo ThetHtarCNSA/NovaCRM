@@ -107,3 +107,41 @@ async function send<T>(
     };
   }
 }
+
+/** The file name of a Content-Disposition header (filename*=UTF-8''…), or null. */
+export function downloadFileName(header: string | null): string | null {
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(header ?? '')?.[1];
+  if (!encoded) return null;
+  try {
+    return decodeURIComponent(encoded);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Downloads a file the API makes. A plain link would save the JSON of an error
+ * as the file: here the error is returned instead (null = downloaded).
+ */
+export async function apiDownload(
+  path: string,
+  fallbackName: string,
+  locale: string,
+): Promise<ApiFailure | null> {
+  try {
+    const res = await fetch(`/api${path}`, {
+      headers: { 'accept-language': locale },
+      credentials: 'same-origin',
+    });
+    if (!res.ok) return parseApiError(res.status, await res.json().catch(() => null), locale);
+    const url = URL.createObjectURL(await res.blob());
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = downloadFileName(res.headers.get('content-disposition')) ?? fallbackName;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    return null;
+  } catch {
+    return { status: 0, code: 'NETWORK', message: null, fieldErrors: {}, details: {} };
+  }
+}

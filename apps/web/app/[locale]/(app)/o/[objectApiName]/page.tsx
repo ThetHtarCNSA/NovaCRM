@@ -1,10 +1,11 @@
-import { RECORD_LIST_LIMITS } from '@novacrm/shared';
+import { isKanbanGroupField, type KanbanResponse, RECORD_LIST_LIMITS } from '@novacrm/shared';
 import type { Metadata } from 'next';
 import { setRequestLocale } from 'next-intl/server';
 import { RecordListView } from '@/components/records/record-list-view';
+import { kanbanQuery } from '@/lib/kanban';
 import { localizedPlural } from '@/lib/labels';
 import { resolveListView } from '@/lib/list-view';
-import { loadDescribe, loadListViews, loadRecordList } from '@/lib/load-records';
+import { loadDescribe, loadKanban, loadListViews, loadRecordList } from '@/lib/load-records';
 import { apiListQuery, parseListState } from '@/lib/record-list';
 
 type Props = {
@@ -50,6 +51,29 @@ export default async function ObjectListPage({ params, searchParams }: Props) {
         state={state}
         page={null}
         notice={null}
+        views={views}
+      />
+    );
+  }
+
+  if (state.display === 'kanban') {
+    let board: KanbanResponse | null = null;
+    if (describe.fields.some(isKanbanGroupField)) {
+      board = await loadKanban(describe.apiName, kanbanQuery(state, locale), locale);
+      if (!board) {
+        // A field of the URL is not on this object (any more): the view's own fields and order.
+        state = { ...state, group: null, sum: null, sort: null, dir: 'desc' };
+        board = await loadKanban(describe.apiName, kanbanQuery(state, locale), locale);
+      }
+    }
+    return (
+      <RecordListView
+        key={key}
+        describe={describe}
+        state={state}
+        page={null}
+        board={board}
+        notice={missing ? 'missingView' : null}
         views={views}
       />
     );

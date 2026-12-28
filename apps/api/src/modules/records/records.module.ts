@@ -4,6 +4,7 @@ import { AttachmentsService } from './attachments.service';
 import { ListViewsController } from './list-views.controller';
 import { ListViewsService } from './list-views.service';
 import { NotesService } from './notes.service';
+import { RecordBoardsService } from './record-boards.service';
 import { RecordExtrasController } from './record-extras.controller';
 import { RecordHistoryService } from './record-history.service';
 import { RecordsController } from './records.controller';
@@ -15,6 +16,7 @@ import { RecordsService } from './records.service';
   controllers: [ListViewsController, RecordsController, RecordExtrasController],
   providers: [
     RecordsService,
+    RecordBoardsService,
     ListViewsService,
     RecordHistoryService,
     NotesService,

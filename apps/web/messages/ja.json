@@ -136,7 +136,9 @@
     "loading": "読み込み中…",
     "general": "一般権限",
     "editActivities": "活動の編集",
-    "editActivitiesHint": "ToDo と行動の作成・編集・削除を許可します。任命された ToDo の完了は、この権限がなくてもできます。"
+    "editActivitiesHint": "ToDo と行動の作成・編集・削除を許可します。任命された ToDo の完了は、この権限がなくてもできます。",
+    "exportData": "データのエクスポート",
+    "exportDataHint": "リストのレコードを CSV ファイルとしてダウンロードすることを許可します。"
   },
   "SetupNavigation": {
     "pageTitle": "ナビゲーション",
@@ -510,7 +512,8 @@
     },
     "viewProblemEdit": "リストビューの「編集」から条件を修正してください。",
     "viewProblemAsk": "別のリストビューを選択するか、管理者に連絡してください。",
-    "missingView": "指定されたリストビューは存在しないため、すべてのレコードを表示しています。"
+    "missingView": "指定されたリストビューは存在しないため、すべてのレコードを表示しています。",
+    "noKanban": "かんばんで表示するには、グループ化できる選択リスト項目が必要です。"
   },
   "ListView": {
     "select": "リストビューを選択",
@@ -831,5 +834,32 @@
     "noTasks": "未完了の ToDo はありません",
     "moreTasks": "ほかに {count, number} 件の ToDo があります",
     "newTaskPlaceholder": "新しい ToDo を入力"
+  },
+  "ListToolbar": {
+    "display": "表示形式",
+    "table": "テーブル",
+    "kanban": "かんばん",
+    "groupBy": "グループ化",
+    "sum": "合計",
+    "export": "CSV エクスポート",
+    "exporting": "エクスポート中…"
+  },
+  "Kanban": {
+    "blank": "(なし)",
+    "inactive": "(無効)",
+    "count": "{count, number} 件",
+    "move": "移動",
+    "moveCard": "「{name}」を移動",
+    "moveFailed": "「{name}」を移動できませんでした: {reason}",
+    "more": "さらに表示",
+    "loading": "読み込み中…",
+    "dragInstructions": "カードを移動するには「移動」ボタンを使用してください。",
+    "dragStart": "「{name}」をつかみました。",
+    "dragOver": "「{name}」は「{column}」の上にあります。",
+    "dragEnd": "「{name}」を「{column}」に置きました。",
+    "dragCancel": "「{name}」の移動をキャンセルしました。"
+  },
+  "InlineEdit": {
+    "edit": "{name} の {field} を編集"
   }
 }

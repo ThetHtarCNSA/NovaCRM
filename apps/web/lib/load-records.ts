@@ -2,6 +2,7 @@ import type {
   ActivityListResponse,
   ActivitySection,
   AttachmentListResponse,
+  KanbanResponse,
   ListViewsResponse,
   NoteListResponse,
   RecordDetail,
@@ -62,6 +63,22 @@ export async function loadRecordList(
   try {
     return await orNotFound(() =>
       apiGet<RecordListResponse>(`${objectPath(apiName)}?${query}`, locale),
+    );
+  } catch (error) {
+    if (error instanceof ServerApiError && error.status === 400) return null;
+    throw error;
+  }
+}
+
+/** The list as a board; null when the API refuses the parameters (like loadRecordList). */
+export async function loadKanban(
+  apiName: string,
+  query: string,
+  locale: string,
+): Promise<KanbanResponse | null> {
+  try {
+    return await orNotFound(() =>
+      apiGet<KanbanResponse>(`${objectPath(apiName)}/kanban?${query}`, locale),
     );
   } catch (error) {
     if (error instanceof ServerApiError && error.status === 400) return null;

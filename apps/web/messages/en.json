@@ -136,7 +136,9 @@
     "loading": "Loading…",
     "general": "General Permissions",
     "editActivities": "Edit Activities",
-    "editActivitiesHint": "Lets users create, edit and delete tasks and events. Users can complete tasks assigned to them without it."
+    "editActivitiesHint": "Lets users create, edit and delete tasks and events. Users can complete tasks assigned to them without it.",
+    "exportData": "Export Data",
+    "exportDataHint": "Lets users download the records of a list as a CSV file."
   },
   "SetupNavigation": {
     "pageTitle": "Navigation",
@@ -510,7 +512,8 @@
     },
     "viewProblemEdit": "Choose Edit in the list view settings to fix the filter.",
     "viewProblemAsk": "Choose another list view or contact your administrator.",
-    "missingView": "That list view does not exist, so all records are shown."
+    "missingView": "That list view does not exist, so all records are shown.",
+    "noKanban": "The Kanban display needs a picklist field to group by."
   },
   "ListView": {
     "select": "Select a list view",
@@ -831,5 +834,32 @@
     "noTasks": "No open tasks",
     "moreTasks": "{count, plural, one {# more task} other {# more tasks}}",
     "newTaskPlaceholder": "Add a task"
+  },
+  "ListToolbar": {
+    "display": "Display",
+    "table": "Table",
+    "kanban": "Kanban",
+    "groupBy": "Group by",
+    "sum": "Total",
+    "export": "Export CSV",
+    "exporting": "Exporting…"
+  },
+  "Kanban": {
+    "blank": "(None)",
+    "inactive": "(Inactive)",
+    "count": "{count, number}",
+    "move": "Move",
+    "moveCard": "Move \"{name}\"",
+    "moveFailed": "\"{name}\" could not be moved: {reason}",
+    "more": "Show more",
+    "loading": "Loading…",
+    "dragInstructions": "Use the Move button to move a card.",
+    "dragStart": "Picked up \"{name}\".",
+    "dragOver": "\"{name}\" is over \"{column}\".",
+    "dragEnd": "\"{name}\" was dropped on \"{column}\".",
+    "dragCancel": "Moving \"{name}\" was cancelled."
+  },
+  "InlineEdit": {
+    "edit": "Edit {field} of {name}"
   }
 }

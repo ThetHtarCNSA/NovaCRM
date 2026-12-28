@@ -1,6 +1,7 @@
 'use client';
 
 import type {
+  KanbanResponse,
   ListView,
   RecordDetail,
   RecordListResponse,
@@ -39,15 +40,19 @@ import {
 import { DeleteRecordDialog } from './delete-record-dialog';
 import { HelpTip } from './help-tip';
 import { RecordFormDialog } from './form/record-form-dialog';
+import { InlineEditCell } from './list/inline-edit-cell';
+import { KanbanBoard } from './list/kanban-board';
+import { ListToolbar } from './list/list-toolbar';
 import { ListViewMenu } from './list/list-view-menu';
 import { ObjectIcon } from './object-icon';
-import { RecordCell } from './record-cell';
 
 type Props = {
   describe: RecordObjectDescribe;
   state: ListState;
   /** null when the list view cannot be shown (`views.current.view.status`). */
   page: RecordListResponse | null;
+  /** The Kanban display (then `page` is null); null when no field can be grouped by. */
+  board?: KanbanResponse | null;
   /** The URL's settings were refused (first page shown) or its view is gone (all records shown). */
   notice: 'invalidState' | 'missingView' | null;
   /** The view selector (object lists only). */
@@ -66,7 +71,15 @@ type Props = {
  * columns from the page layout, row Edit / Delete, 前へ / 次へ. Buttons only
  * appear with the matching object permission (the API enforces it too).
  */
-export function RecordListView({ describe, state, page, notice, views, related }: Props) {
+export function RecordListView({
+  describe,
+  state,
+  page,
+  board = null,
+  notice,
+  views,
+  related,
+}: Props) {
   const t = useTranslations('RecordList');
   const locale = useLocale();
   const router = useRouter();
@@ -96,8 +109,19 @@ export function RecordListView({ describe, state, page, notice, views, related }
     });
   }, [describe.apiName, locale, rememberBody]);
 
+  /** Rows saved in place since the page was loaded. */
+  const [edited, setEdited] = useState<Record<string, RecordDetail>>({});
+  const [loadedPage, setLoadedPage] = useState(page);
+  if (loadedPage !== page) {
+    setLoadedPage(page);
+    setEdited({});
+  }
+  const showError = (text: string | null) => setStatus(text ? { kind: 'error', text } : null);
+
   const { permissions } = describe;
   const view = views?.current.view ?? null;
+  const usable = view === null || view.status === 'ok';
+  const total = page?.totalCount ?? board?.totalCount;
   const sort = effectiveSort(state, view);
   const columns = viewColumns(
     related ? { ...describe, listColumns: related.info.columns } : describe,
@@ -136,7 +160,7 @@ export function RecordListView({ describe, state, page, notice, views, related }
         <ObjectIcon describe={describe} />
         <div className="flex-[1_1_200px]">
           <div className="text-xs text-[#5C5C5C]" data-testid="record-count">
-            {page ? t('count', { count: page.totalCount }) : '—'}
+            {total === undefined ? '—' : t('count', { count: total })}
           </div>
           <h1 className="m-0 text-xl font-bold">
             {related ? localizedLabel(related.info, locale) : localizedPlural(describe, locale)}
@@ -165,6 +189,15 @@ export function RecordListView({ describe, state, page, notice, views, related }
             {t('searchButton')}
           </button>
         </form>
+        {views && (
+          <ListToolbar
+            describe={describe}
+            state={state}
+            board={board}
+            usable={usable}
+            onError={showError}
+          />
+        )}
         {canCreate && (
           <button
             type="button"
@@ -190,6 +223,22 @@ export function RecordListView({ describe, state, page, notice, views, related }
           </p>
         </section>
       )}
+
+      {usable &&
+        page === null &&
+        (board ? (
+          <KanbanBoard
+            describe={describe}
+            state={state}
+            initial={board}
+            columns={columns}
+            onError={showError}
+          />
+        ) : (
+          <section className={`${cardClass} px-5 py-8 text-center text-sm text-muted-foreground`}>
+            {t('noKanban')}
+          </section>
+        ))}
 
       {page && (
         <section className={`${cardClass} relative overflow-x-auto`}>
@@ -257,50 +306,57 @@ export function RecordListView({ describe, state, page, notice, views, related }
                   </td>
                 </tr>
               )}
-              {page.records.map((record) => (
-                <tr key={record.id} data-testid="record-row">
-                  {columns.map((field) => {
-                    const content = (
-                      <RecordCell objectApiName={describe.apiName} record={record} field={field} />
-                    );
-                    return field.isNameField ? (
-                      <th key={field.apiName} scope="row" className="font-semibold">
-                        {content}
-                      </th>
-                    ) : (
-                      <td key={field.apiName}>{content}</td>
-                    );
-                  })}
-                  {hasActions && (
-                    <td>
-                      <div
-                        className="flex justify-end gap-1.5"
-                        role="group"
-                        aria-label={t('rowActions', { name: record.name })}
-                      >
-                        {permissions.edit && (
-                          <button
-                            type="button"
-                            className={smallButtonClass}
-                            onClick={() => setForm({ recordId: record.id })}
-                          >
-                            {t('edit')}
-                          </button>
-                        )}
-                        {permissions.delete && (
-                          <button
-                            type="button"
-                            className={`${smallButtonClass} text-destructive`}
-                            onClick={() => setDeleting(record)}
-                          >
-                            {t('delete')}
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  )}
-                </tr>
-              ))}
+              {page.records
+                .map((loaded) => edited[loaded.id] ?? loaded)
+                .map((record) => (
+                  <tr key={record.id} data-testid="record-row">
+                    {columns.map((field) => {
+                      const content = (
+                        <InlineEditCell
+                          describe={describe}
+                          record={record}
+                          field={field}
+                          onSaved={(saved) => setEdited((rows) => ({ ...rows, [saved.id]: saved }))}
+                        />
+                      );
+                      return field.isNameField ? (
+                        <th key={field.apiName} scope="row" className="font-semibold">
+                          {content}
+                        </th>
+                      ) : (
+                        <td key={field.apiName}>{content}</td>
+                      );
+                    })}
+                    {hasActions && (
+                      <td>
+                        <div
+                          className="flex justify-end gap-1.5"
+                          role="group"
+                          aria-label={t('rowActions', { name: record.name })}
+                        >
+                          {permissions.edit && (
+                            <button
+                              type="button"
+                              className={smallButtonClass}
+                              onClick={() => setForm({ recordId: record.id })}
+                            >
+                              {t('edit')}
+                            </button>
+                          )}
+                          {permissions.delete && (
+                            <button
+                              type="button"
+                              className={`${smallButtonClass} text-destructive`}
+                              onClick={() => setDeleting(record)}
+                            >
+                              {t('delete')}
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                ))}
             </tbody>
           </table>
         </section>

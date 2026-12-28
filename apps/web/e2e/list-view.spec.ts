@@ -122,7 +122,7 @@ test.describe('List view (admin)', () => {
         ),
       );
     }
-    await page.goto(`/ja/o/${apiName}?sort=Name&dir=asc`);
+    await page.goto(`/ja/o/${apiName}?view=all&sort=Name&dir=asc`);
     await expect(count(page)).toHaveText('55 件', NAVIGATION);
     await expect(page.getByTestId('record-row')).toHaveCount(50);
     await expect(page.getByTestId('page-number')).toHaveText('1 ページ');

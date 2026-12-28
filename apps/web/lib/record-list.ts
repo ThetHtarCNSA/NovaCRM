@@ -154,6 +154,18 @@ export function apiListQuery(state: ListState, locale: string, limit: number): s
   return params.toString();
 }
 
+/** Query string of the CSV export: the whole list, whatever the page. */
+export function exportQuery(state: ListState, locale: string): string {
+  const params = new URLSearchParams({ locale });
+  if (state.view) params.set('view', state.view);
+  if (state.q) params.set('q', state.q);
+  if (state.sort) {
+    params.set('sort', state.sort);
+    params.set('dir', state.dir);
+  }
+  return params.toString();
+}
+
 /** State of the next page (the history keeps at most MAX_CURSOR_HISTORY_CHARS). */
 export function nextPageState(state: ListState, nextCursor: string): ListState {
   const cursors = [...state.cursors, nextCursor];
