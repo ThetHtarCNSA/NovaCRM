@@ -5,7 +5,6 @@ import {
   FILTER_OPERATORS,
   type FilterOperator,
   filterOperatorsOf,
-  resolveDateRange,
 } from './filters';
 
 const value = (apiName: string, isActive = true) => ({
@@ -41,6 +40,8 @@ describe('checkFilterCondition', () => {
     expect(check('time', 'lt', '09:30')).toEqual(['09:30:00.000']);
     expect(check('date', 'eq', '2026-12-28')).toEqual(['2026-12-28']);
     expect(check('datetime', 'eq', '2026-12-28')).toEqual(['2026-12-28']);
+    expect(check('date', 'eq', 'this_month')).toEqual(['THIS_MONTH']);
+    expect(check('datetime', 'gte', 'LAST_N_DAYS:030')).toEqual(['LAST_N_DAYS:30']);
     expect(check('checkbox', 'eq', 'true')).toEqual(['true']);
     expect(check('lookup', 'contains', ' 株式会社 ')).toEqual(['株式会社']);
   });
@@ -67,12 +68,5 @@ describe('checkFilterCondition', () => {
   it('blank operators ignore values', () => {
     expect(check('geolocation', 'blank', 'x')).toEqual([]);
     expect(check('text', 'not_blank')).toEqual([]);
-  });
-});
-
-describe('resolveDateRange', () => {
-  it('a day is a range of one day', () => {
-    expect(resolveDateRange('2026-12-28')).toEqual({ from: '2026-12-28', to: '2026-12-28' });
-    expect(resolveDateRange('THIS_MONTH')).toBeNull();
   });
 });

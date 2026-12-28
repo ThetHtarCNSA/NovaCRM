@@ -11,7 +11,7 @@ import {
   type SystemColumn,
   USER_OBJECT,
 } from '@novacrm/shared';
-import type { Kysely, Transaction } from 'kysely';
+import { type Kysely, sql, type Transaction } from 'kysely';
 import type { Database } from '../../database/database';
 import { STANDARD_FIELDS, type StandardFieldSpec } from './standard-fields';
 
@@ -231,6 +231,8 @@ export async function provisionTenant(
     ...[...fieldIds.values()].flatMap((m) => [...m.values()]),
     ...systemFieldIds,
   ]);
+  // Only those that do not exist yet (migration 0018).
+  await sql`select provision_sample_reports(${tenantId}::uuid)`.execute(trx);
   return { profileIds, objectIds, fieldIds };
 }
 

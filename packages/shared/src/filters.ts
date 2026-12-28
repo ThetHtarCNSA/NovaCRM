@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { FieldTypeKey } from './field-types';
-import { normalizeDate, normalizeDecimal, normalizeTime, type RecordFieldMeta } from './records';
+import { normalizeDecimal, normalizeTime, type RecordFieldMeta } from './records';
+import { normalizeDateValue } from './relative-dates';
 import { normalizeSearchText } from './search';
 import type { SystemColumn } from './system-fields';
 
@@ -10,9 +11,9 @@ import type { SystemColumn } from './system-fields';
  * which operators a field has and checks the values; the API turns checked
  * conditions into SQL (apps/api/src/modules/records/filter-sql.ts).
  *
- * Dates are compared as ranges of calendar days (DateRange): a relative date
- * (今月, 今日 …; 6-F) only has to resolve to such a range in resolveDateRange(),
- * and every place that filters can use it.
+ * Dates are compared as ranges of calendar days (DateRange): a day or a
+ * relative date (今月, 今年度 …) becomes one in resolveDateRange()
+ * (relative-dates.ts), when the filter runs.
  */
 
 export const FILTER_OPERATORS = [
@@ -42,8 +43,8 @@ export const filterConditionSchema = z.strictObject({
   field: z.string().trim().min(1).max(100),
   operator: z.enum(FILTER_OPERATORS),
   /**
-   * As typed: decimals "1234.5", dates "YYYY-MM-DD" (Date/Time fields too: the
-   * whole day in the tenant's time zone), times "HH:mm", "true" / "false",
+   * As typed: decimals "1234.5", dates "YYYY-MM-DD" or relative dates "THIS_MONTH" (Date/Time
+   * fields too: whole days in the tenant's time zone), times "HH:mm", "true" / "false",
    * picklist API names (several = any of them), other types text. Empty for
    * blank / not_blank.
    */
@@ -131,21 +132,6 @@ export const needsFilterValue = (operator: FilterOperator) => !BLANK_OPERATORS.i
 export const allowsManyFilterValues = (kind: FilterValueKind | null) =>
   kind === 'picklist' || kind === 'multi_picklist';
 
-/** First and last calendar day (inclusive, "YYYY-MM-DD"). */
-export interface DateRange {
-  from: string;
-  to: string;
-}
-
-/**
- * The days a date value stands for; null when it is not a date.
- * 6-F adds relative dates (今日, 今月 …) here, with today from tenantToday().
- */
-export function resolveDateRange(value: string): DateRange | null {
-  const day = normalizeDate(value);
-  return day === null ? null : { from: day, to: day };
-}
-
 export type FilterIssueCode =
   | 'FIELD_NOT_FILTERABLE'
   | 'FIELD_REQUIRED'
@@ -198,7 +184,7 @@ function checkValue(
       return result(normalizeDecimal(text), 'FIELD_INVALID_NUMBER');
     case 'date':
     case 'datetime':
-      return result(resolveDateRange(text) ? text : null, 'FIELD_INVALID_DATE');
+      return result(normalizeDateValue(text), 'FIELD_INVALID_DATE');
     case 'time':
       return result(normalizeTime(text), 'FIELD_INVALID_TIME');
     case 'checkbox':

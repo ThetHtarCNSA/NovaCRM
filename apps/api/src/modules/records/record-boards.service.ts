@@ -2,11 +2,9 @@ import { Injectable } from '@nestjs/common';
 import {
   canBeListColumn,
   defaultKanbanFields,
-  type FieldTypeKey,
   formatFieldValue,
   isKanbanGroupField,
   isKanbanSumField,
-  isNumericReturnType,
   isBuiltInListView,
   KANBAN_BLANK,
   type KanbanColumn,
@@ -16,21 +14,19 @@ import {
   pickListColumns,
   type RecordDetail,
   tenantToday,
-  type FormulaReturnType,
 } from '@novacrm/shared';
 import { type RawBuilder, sql } from 'kysely';
 import { AppError, type FieldError } from '../../common/app-error';
-import { type CsvCell, type CsvCellKind, csvFile } from '../../common/csv';
+import { type CsvCell, csvFile } from '../../common/csv';
 import { PermissionService } from '../permissions/permission.service';
 import { loadListViews, resolveListView } from './list-view-store';
+import { cellOf, safeFileName } from './record-csv';
 import type { RecordField } from './record-fields';
 import { encodeCursor, textExpr } from './record-query';
 import { type ObjectScope, type RecordRow, RecordsService } from './records.service';
 
 /** Rows turned into cells at once (lookup names and formulas are read per batch). */
 const EXPORT_BATCH = 500;
-
-const NUMERIC_TYPES: readonly FieldTypeKey[] = ['number', 'currency', 'percent'];
 
 /**
  * Other shapes of a list (RecordsService.prepareList(): the same list view,
@@ -222,28 +218,6 @@ function kanbanFields(
   if (!group || errors.length > 0) throw new AppError(400, 'VALIDATION_FAILED', {}, errors);
   return { group, sum };
 }
-
-/** Numbers as plain decimals (Excel can calculate with them), other values as shown. */
-function cellOf(field: RecordField, record: RecordDetail): CsvCell {
-  const cell = record.fields[field.apiName];
-  if (!cell) return { kind: 'text', value: null };
-  const kind = kindOf(field);
-  if (kind === 'number' && typeof cell.value === 'string') return { kind, value: cell.value };
-  return { kind: kind === 'phone' ? kind : 'text', value: cell.display };
-}
-
-/** Roll-ups and formulas are numbers when their result is: the system computes them. */
-function kindOf(field: RecordField): CsvCellKind {
-  if (field.type === 'phone') return 'phone';
-  if (NUMERIC_TYPES.includes(field.type)) return 'number';
-  if (field.type === 'roll_up_summary') {
-    return NUMERIC_TYPES.includes(field.rollUpResultType as FieldTypeKey) ? 'number' : 'text';
-  }
-  const returnType = field.config.return_type as FormulaReturnType;
-  return field.type === 'formula' && isNumericReturnType(returnType) ? 'number' : 'text';
-}
-
-const safeFileName = (name: string) => name.replace(/[\\/:*?"<>|\p{Cc}]/gu, '_').slice(0, 120);
 
 function text(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined;
