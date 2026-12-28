@@ -187,6 +187,10 @@ Name E2E objects and fields `E2E_…` (what `dev:cleanup-e2e` looks for).
 - All UI text goes through i18n (`ja.json` and `en.json` together); no hard-coded strings.
 - Dates are stored in UTC and shown in `Asia/Tokyo` by default; currency defaults to JPY.
 - Ask before adding a new dependency or changing the stack.
+- Backlog (tooling): remove the `overrides` in the root `package.json` when these plugins (used by
+  `eslint-config-next`) officially support ESLint 10 (`npm view <plugin> peerDependencies.eslint`):
+  `eslint-plugin-import`, `eslint-plugin-jsx-a11y`, `eslint-plugin-react`. Until then `overrides` only
+  tells npm to accept our ESLint 10 (without it `npm ls` reports `ELSPROBLEMS`).
 
 ## 11. UI reference (prototype)
 

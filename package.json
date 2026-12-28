@@ -42,6 +42,17 @@
     "typescript-eslint": "^8.76.0",
     "vitest": "^5.1.2"
   },
+  "overrides": {
+    "eslint-plugin-import": {
+      "eslint": "$eslint"
+    },
+    "eslint-plugin-jsx-a11y": {
+      "eslint": "$eslint"
+    },
+    "eslint-plugin-react": {
+      "eslint": "$eslint"
+    }
+  },
   "allowScripts": {
     "@swc/core@1.16.32": true,
     "esbuild@0.28.2": true,
