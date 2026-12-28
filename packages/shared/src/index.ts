@@ -3,6 +3,8 @@ export * from './api-error';
 export * from './auth';
 export * from './field-types';
 export * from './fields';
+export * from './filter-logic';
+export * from './filters';
 export * from './formula';
 export * from './history';
 export * from './navigation';
