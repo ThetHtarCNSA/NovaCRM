@@ -1,6 +1,6 @@
 'use client';
 
-import type { Report, ReportResult } from '@novacrm/shared';
+import type { Report, ReportDashboardUsage, ReportResult } from '@novacrm/shared';
 import { useLocale, useTranslations } from 'next-intl';
 import { useCallback, useEffect, useState } from 'react';
 import { useCurrentUser } from '@/components/current-user';
@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/dialog';
 import { Link, useRouter } from '@/i18n/navigation';
 import { type ApiFailure, apiDownload, apiRequest } from '@/lib/api-error';
+import { dashboardName } from '@/lib/dashboard';
 import { setFlashMessage, takeFlashMessage } from '@/lib/flash-message';
 import { reportName, reportPath, REPORTS_PATH, reportTypeLabel } from '@/lib/report';
 import { ReportResultView } from './report-result';
@@ -33,6 +34,8 @@ export function ReportView({ report }: { report: Report }) {
   const [exporting, setExporting] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [pending, setPending] = useState(false);
+  /** Dashboards that use the report; null = not known (yet). */
+  const [usage, setUsage] = useState<ReportDashboardUsage | null>(null);
   const name = reportName(report, locale);
   const path = reportPath(report.id);
 
@@ -85,6 +88,14 @@ export function ReportView({ report }: { report: Report }) {
     if (error) setStatus({ kind: 'error', text: messageOf(error) });
   }
 
+  function askDelete() {
+    setUsage(null);
+    setDeleting(true);
+    void apiRequest<ReportDashboardUsage>('GET', `${path}/dashboards`, { locale }).then((r) => {
+      if (r.ok) setUsage(r.data);
+    });
+  }
+
   async function remove() {
     setPending(true);
     const r = await apiRequest<null>('DELETE', path, { locale });
@@ -129,7 +140,7 @@ export function ReportView({ report }: { report: Report }) {
             </button>
           )}
           {report.editable && (
-            <button type="button" className={buttonClass} onClick={() => setDeleting(true)}>
+            <button type="button" className={buttonClass} onClick={askDelete}>
               {t('delete')}
             </button>
           )}
@@ -152,6 +163,16 @@ export function ReportView({ report }: { report: Report }) {
               {t(report.folder === 'public' ? 'deletePublicConfirm' : 'deleteConfirm', { name })}
             </DialogDescription>
           </DialogHeader>
+          {usage !== null && usage.count > 0 && (
+            <div role="alert" className="text-[13px] text-[#92400E]">
+              <p className="m-0">{t('usedByDashboards', { count: usage.count })}</p>
+              <ul className="mt-1 mb-0 pl-5">
+                {usage.dashboards.map((d) => (
+                  <li key={d.id}>{dashboardName(d, locale)}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           <DialogFooter>
             <button
               type="button"

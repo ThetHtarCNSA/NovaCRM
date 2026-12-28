@@ -36,7 +36,8 @@
   "Home": {
     "pageTitle": "ホーム",
     "greeting": "こんにちは、{name} さん",
-    "lead": "NovaCRM へようこそ。"
+    "recent": "最近使ったデータ",
+    "noRecent": "最近使ったデータはありません。"
   },
   "Nav": {
     "label": "メインメニュー",
@@ -44,8 +45,7 @@
     "more": "さらに表示",
     "devBadge": "開発中",
     "devBadgeLabel": "開発中のオブジェクト（管理者のみ表示）",
-    "edit": "ナビゲーション項目を編集",
-    "reports": "レポート"
+    "edit": "ナビゲーション項目を編集"
   },
   "NavEditor": {
     "title": "ナビゲーション項目を編集",
@@ -997,7 +997,8 @@
       "horizontal_bar": "横棒",
       "line": "折れ線",
       "donut": "ドーナツ"
-    }
+    },
+    "usedByDashboards": "このレポートは {count} 件のダッシュボードで使用されています。削除すると、該当するコンポーネントは表示できなくなります。"
   },
   "FiscalYear": {
     "pageTitle": "会計年度",
@@ -1008,5 +1009,90 @@
     "quarters": "四半期: {list}",
     "saved": "会計年度を保存しました",
     "discardConfirm": "保存されていない変更は破棄されます。よろしいですか？"
+  },
+  "Dashboards": {
+    "pageTitle": "ダッシュボード",
+    "new": "新規ダッシュボード",
+    "editTitle": "ダッシュボードの編集",
+    "folderPublic": "公開ダッシュボード",
+    "folderPrivate": "非公開ダッシュボード",
+    "publicHint": "全員が表示できます。編集と削除は管理者のみ可能です。",
+    "empty": "ダッシュボードはありません。",
+    "name": "ダッシュボード名",
+    "nameEn": "ダッシュボード名（英語、任意）",
+    "description": "説明",
+    "default": "デフォルト",
+    "makeDefault": "デフォルトに設定",
+    "defaultSaved": "「{name}」をデフォルトのダッシュボードに設定しました",
+    "runsAsViewer": "表示しているユーザーの権限で集計されます。同じダッシュボードでも、ユーザーによって数値が異なる場合があります。",
+    "refresh": "更新",
+    "refreshing": "更新中…",
+    "lastUpdated": "最終更新: {time}",
+    "edit": "編集",
+    "delete": "削除",
+    "deleting": "削除中…",
+    "deleteTitle": "ダッシュボードの削除",
+    "deleteConfirm": "ダッシュボード「{name}」を削除しますか？レポートとレコードは削除されません。",
+    "deletePublicConfirm": "公開ダッシュボード「{name}」を削除しますか？全員が使用できなくなります。レポートとレコードは削除されません。",
+    "saved": "ダッシュボード「{name}」を保存しました",
+    "deleted": "ダッシュボード「{name}」を削除しました",
+    "needsFix": "使用しているレポートまたは項目が削除されたか、変更されています。ダッシュボードを編集して修正してください。",
+    "noAccess": "参照権限がないため表示できません。",
+    "openReport": "レポートを開く: {title}",
+    "showData": "データを表示",
+    "showChart": "グラフを表示",
+    "showDataOf": "データを表示: {title}",
+    "showChartOf": "グラフを表示: {title}",
+    "chartLabel": "{title}: {type}グラフ、{measure}、{count, number} グループ",
+    "components": "コンポーネント（{count}/{max}）",
+    "addComponent": "コンポーネントを追加",
+    "add": "追加",
+    "apply": "適用",
+    "editComponentTitle": "コンポーネントの編集",
+    "componentHint": "保存済みのレポートをもとに表示します。",
+    "arrangeHint": "左上のハンドルで移動、右下の角でサイズを変更します。キーボードでは ✥ ボタンを使用します。数値は保存後に表示されます。",
+    "noComponents": "コンポーネントを1つ以上追加してください。",
+    "fixComponents": "赤枠のコンポーネントを修正してください。",
+    "type": "種類",
+    "types": {
+      "kpi": "数値（KPI）",
+      "bar": "縦棒グラフ",
+      "horizontal_bar": "横棒グラフ",
+      "line": "折れ線グラフ",
+      "donut": "ドーナツグラフ",
+      "table": "表"
+    },
+    "report": "レポート",
+    "chooseReport": "レポートを選択してください",
+    "reportHint": "グラフには、グループ化されたレポート（サマリー形式）のみ選択できます。",
+    "reportHintPublic": "公開ダッシュボードでは公開レポートのみ選択できます。グラフには、グループ化されたレポート（サマリー形式）が必要です。",
+    "value": "表示する値",
+    "fn": "集計方法",
+    "componentTitle": "タイトル",
+    "componentTitleEn": "タイトル（英語、任意）",
+    "arrange": "{title} の位置とサイズを変更",
+    "editComponent": "{title} を編集",
+    "removeComponent": "{title} を削除",
+    "move": {
+      "left": "{title} を左へ移動",
+      "right": "{title} を右へ移動",
+      "up": "{title} を上へ移動",
+      "down": "{title} を下へ移動"
+    },
+    "size": {
+      "narrower": "{title} の幅を狭くする",
+      "wider": "{title} の幅を広くする",
+      "shorter": "{title} の高さを低くする",
+      "taller": "{title} の高さを高くする"
+    },
+    "width": "幅",
+    "height": "高さ",
+    "placed": "{title}: {column} 列目、{row} 行目、幅 {width}、高さ {height}",
+    "home": "ホームのダッシュボード",
+    "choose": "ダッシュボード",
+    "followDefault": "デフォルト（{name}）",
+    "noDefault": "デフォルト（未設定）",
+    "noneOnHome": "表示するダッシュボードがありません。",
+    "open": "ダッシュボードを開く"
   }
 }

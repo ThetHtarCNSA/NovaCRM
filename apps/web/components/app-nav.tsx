@@ -13,6 +13,7 @@ import {
 import { ChevronDownIcon, PencilIcon } from '@/components/ui/icons';
 import { Link, usePathname } from '@/i18n/navigation';
 import { HOME_PATH } from '@/lib/auth-paths';
+import { DASHBOARDS_PATH } from '@/lib/dashboard';
 import { COMPACT_NAV_MAX_WIDTH, fitNavTabs } from '@/lib/nav-overflow';
 import { navTabLabel } from '@/lib/navigation-edit';
 import { objectListPath } from '@/lib/record-list';
@@ -24,11 +25,13 @@ type Props = {
   navigation: Navigation;
 };
 
+const PAGE_PATHS = { reports: REPORTS_PATH, dashboards: DASHBOARDS_PATH } as const;
+
 /** Width (px) of the ✏️ button at the right end of the bar (`w-11`). */
 const EDIT_BUTTON_WIDTH = 44;
 
 interface Tab {
-  /** `home`, `reports` or the object API name (test ids: nav-tab-<key>, nav-more-item-<key>). */
+  /** `home`, `reports`, `dashboards` or the object API name (test ids: nav-tab-<key>, nav-more-item-<key>). */
   key: string;
   href: string;
   label: string;
@@ -66,10 +69,11 @@ function DevBadge({ title, text }: { title: string; text: string }) {
 }
 
 /**
- * Tab bar under the header (Salesforce): Home, the object tabs and Reports on ONE line.
+ * Tab bar under the header (Salesforce): Home and the user's items
+ * (objects, レポート, ダッシュボード) on ONE line.
  * The tabs that do not fit go into a 「さらに表示 ▼」 menu at the end; the
  * current page's tab is always in the bar. Phones: Home + 「さらに表示」 only.
- * A tab the user has removed comes back at the end while its object is open.
+ * A tab the user has removed comes back at the end while its page is open.
  * ✏️ at the right end edits the items (unless the tenant setting is off).
  *
  * Widths are measured on hidden copies of the tabs (bold, as the active
@@ -95,19 +99,18 @@ export function AppNav({ navigation }: Props) {
     [current],
   );
   const tabs: Tab[] = useMemo(() => {
-    const objectTabs = navigation.tabs.map((o) => ({
-      key: o.apiName,
-      href: objectListPath(o.apiName),
-      label: navTabLabel(o, locale),
-      inDevelopment: o.inDevelopment,
-      hidden: o.hidden,
+    const items = navigation.tabs.map((item) => ({
+      key: item.itemType === 'object' ? item.apiName : item.itemType,
+      href: item.itemType === 'object' ? objectListPath(item.apiName) : PAGE_PATHS[item.itemType],
+      label: navTabLabel(item, locale),
+      inDevelopment: item.inDevelopment,
+      hidden: item.hidden,
     }));
     return [
       { key: 'home', href: HOME_PATH, label: t('home') },
-      ...objectTabs.filter((tab) => !tab.hidden),
-      { key: 'reports', href: REPORTS_PATH, label: t('reports') },
-      // Temporary tab: a removed item whose list or record is open.
-      ...objectTabs.filter((tab) => tab.hidden && isActive(tab)),
+      ...items.filter((tab) => !tab.hidden),
+      // Temporary tab: a removed item whose page is open.
+      ...items.filter((tab) => tab.hidden && isActive(tab)),
     ];
   }, [navigation, locale, t, isActive]);
   const activeIndex = tabs.findIndex(isActive);

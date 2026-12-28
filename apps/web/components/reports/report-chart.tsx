@@ -16,6 +16,7 @@ import {
   YAxis,
 } from 'recharts';
 import { axisTick, CHART_MAX_BARS, chartData } from '@/lib/report';
+import { cn } from '@/lib/utils';
 
 /** Checked for color vision deficiencies in this order; the names and values are always next to them. */
 const SLICE_COLORS = ['#0B5CAB', '#F47230', '#00B894', '#F2A600', '#EE7FAC', '#008A17', '#6A4CE2'];
@@ -29,6 +30,9 @@ type Props = {
   chart: NonNullable<ReportResult['chart']>;
   measureLabel: string;
   groupLabel: string;
+  /** Dashboards: the height of the component, and a description of its own instead of the caption. */
+  height?: number;
+  label?: string;
 };
 
 type Datum = { name: string; value: number; display: string; fill: string };
@@ -37,7 +41,14 @@ type Datum = { name: string; value: number; display: string; fill: string };
  * Chart of the first grouping (Recharts). Loaded only by report pages
  * (next/dynamic in report-result.tsx). The table below it has every value.
  */
-export default function ReportChart({ result, chart, measureLabel, groupLabel }: Props) {
+export default function ReportChart({
+  result,
+  chart,
+  measureLabel,
+  groupLabel,
+  height: fixedHeight,
+  label: ownLabel,
+}: Props) {
   const t = useTranslations('Reports');
   const locale = useLocale();
   const { points, other, notes } = chartData(result, chart);
@@ -76,15 +87,28 @@ export default function ReportChart({ result, chart, measureLabel, groupLabel }:
   );
   const total = data.reduce((sum, d) => sum + d.value, 0);
   const horizontal = chart.type === 'horizontal_bar';
-  const height = horizontal ? Math.max(200, data.length * 34 + 40) : 300;
-  const label = t('chartLabel', { measure: measureLabel, group: groupLabel });
+  const compact = fixedHeight !== undefined;
+  const height = compact
+    ? // Bars that do not fit are reached by scrolling.
+      Math.max(fixedHeight, horizontal ? data.length * 24 + 40 : 0)
+    : horizontal
+      ? Math.max(200, data.length * 34 + 40)
+      : 300;
+  const label = ownLabel ?? t('chartLabel', { measure: measureLabel, group: groupLabel });
   const margin = { top: 8, right: 24, bottom: 4, left: 8 };
 
   return (
     <figure className="m-0 flex flex-col gap-2" data-testid="report-chart" data-chart={chart.type}>
-      <figcaption className="text-sm font-semibold">{label}</figcaption>
-      <div role="img" aria-label={label} className="flex flex-wrap items-center gap-6">
-        <div className="min-w-0 flex-[1_1_320px]" style={{ height }}>
+      {!compact && <figcaption className="text-sm font-semibold">{label}</figcaption>}
+      <div
+        role="img"
+        aria-label={label}
+        className={cn('flex flex-wrap items-center', compact ? 'gap-3' : 'gap-6')}
+      >
+        <div
+          className={cn('min-w-0', compact ? 'flex-[1_1_160px]' : 'flex-[1_1_320px]')}
+          style={{ height }}
+        >
           <ResponsiveContainer width="100%" height="100%">
             {chart.type === 'donut' ? (
               <PieChart>

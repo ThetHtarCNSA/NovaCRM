@@ -34,7 +34,7 @@ A clickable UI prototype already exists and is the source of truth for screens a
 | i18n | `next-intl` with `ja` and `en` message files |
 | Validation | zod (shared schemas in `packages/shared`) |
 | Drag & drop | @dnd-kit (core, sortable, utilities) |
-| Charts | Recharts (report pages only, lazy loaded with `next/dynamic`) |
+| Charts | Recharts (reports, dashboards and home only, lazy loaded with `next/dynamic`) |
 | Tests | Vitest (unit), Playwright (e2e) |
 | Lint/format | ESLint + Prettier |
 
@@ -44,7 +44,7 @@ A clickable UI prototype already exists and is the source of truth for screens a
 apps/
   api/            NestJS app (port 4000)
     src/modules/  auth, tenants, users, metadata (objects/fields/layouts), records, navigation,
-                  permissions, reports, activities, history
+                  permissions, reports, dashboards, activities, history
   web/            Next.js app (port 3000)
     app/[locale]/ ja | en routes
     messages/     ja.json, en.json
@@ -453,6 +453,7 @@ Its `reservedWidth` keeps room at the right end for the ✏️ button (personal 
        switched ON).
      - Data: `nav_default_items` (tenant_id, object_id, sort_order) + a tenant setting for the
        switch, and `user_navigation_items` with a nullable `custom_label` column. RLS on all.
+     - Since 6-G レポート and ダッシュボード are items too (see 6-G).
      - Rules: ホーム always first; removing a tab only hides it (URL and permissions unchanged);
        a temporary tab is shown while viewing a hidden object; objects without permission are
        hidden and restored when the permission returns; deleting an object cascades. A new custom
@@ -583,5 +584,26 @@ Its `reservedWidth` keeps room at the right end for the ✏️ button (personal 
      at `EXPLAIN ANALYZE` and the indexes before touching the limit.
    - Backlog (from 6-F): (a) **report folder sharing** (閲覧者 / 編集者 / 管理者); (b) **formula fields in report filters and
      groupings**; (c) **report subscriptions** (定期配信).
+   - **6-G Dashboards and home** (migration `0019`: `dashboards`, `dashboard_components`, `user_home_settings`,
+     `tenant_settings.default_dashboard_id`). API in `apps/api/src/modules/dashboards/`, shared types and limits in
+     `packages/shared/src/dashboards.ts`; web in `components/dashboards/`, `components/home/`, `/dashboards`, `/home`,
+     logic without React in `lib/dashboard.ts` and `lib/dashboard-grid.ts`.
+   - Note (from 6-G): a dashboard always runs **as the viewer** (the UI says so). `GET /dashboards/:id/components/:componentId/run`
+     answers for one component, so a deleted (409 `REPORT_NEEDS_FIX`) or forbidden (409 `REPORT_NO_ACCESS`) report
+     only affects its own card. The browser runs at most 4 components at once (`RUN_CONCURRENCY`).
+   - Note (from 6-G): results are cached **per user** for 5 minutes in Redis (`dashboard-cache.ts`); 「更新」 sends `refresh=1`, and
+     「最終更新」 is the oldest result's time. An entry carries a permission stamp: when the user's permissions changed, all
+     entries of the user are deleted. **A new kind of permission must be added to that stamp.** Tables with encrypted fields
+     are never cached. Record changes do not clear the cache.
+   - Note (from 6-G): public dashboards use only public reports; only admins create and change them. The default (home page) must be
+     public and cannot be deleted or made private: 409 `DASHBOARD_IS_DEFAULT` (choose another default first).
+     `GET /reports/:id/dashboards` feeds the warning before a report is deleted.
+     `provision_sample_dashboard()` gives every tenant 営業ダッシュボード; 成約額 is this **fiscal** year.
+   - Note (from 6-G): the grid has 12 columns; components fall up and never overlap (the API refuses overlaps). Everything the mouse
+     does (@dnd-kit handle, resize corner) is also on the ✥ buttons for the keyboard. Every chart has an `aria-label` and
+     「データを表示」 (its data as a table).
+   - Note (from 6-G): navigation items have `item_type` (`object` | `reports` | `dashboards`; `NAV_PAGES`, API names `@reports`
+     and `@dashboards`). Removing one only hides the tab; the page still opens.
+   - Backlog (from 6-G): dashboard filters; goal values on KPI components; sharing dashboards with roles or groups.
 7. Japanese/English polish, e2e tests, demo deploy (Render + Neon + Vercel).
 8. Production on AWS Tokyo (ap-northeast-1) — later, after approval.

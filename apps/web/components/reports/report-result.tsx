@@ -27,20 +27,32 @@ const ReportChart = dynamic(() => import('./report-chart'), {
 /** "!": the table style aligns every header to the left. */
 const NUMBER = 'text-right! tabular-nums';
 
+/** Names of the measures: 「件数」, 「金額の合計」. */
+export function useSummaryLabel(
+  result: Pick<ReportResult, 'summaries' | 'parent' | 'object'>,
+): (key: string) => string {
+  const t = useTranslations('Reports');
+  const locale = useLocale();
+  return (key) => {
+    const s = result.summaries.find((x) => x.key === key);
+    if (s) {
+      return t('summaryLabel', { field: localizedLabel(s, locale), fn: t(`functions.${s.fn}`) });
+    }
+    return result.parent
+      ? t('countOf', { object: localizedLabel(result.object, locale) })
+      : t('count');
+  };
+}
+
 /** A finished report: chart, totals by group, and the detail rows. */
 export function ReportResultView({ result }: { result: ReportResult }) {
   const t = useTranslations('Reports');
   const locale = useLocale();
   const [showDetails, setShowDetails] = useState(true);
-  const { chart, groupings, summaries } = result;
+  const { chart, groupings } = result;
   const grouped = groupings.length > 0;
 
-  const summaryLabel = (key: string) => {
-    const s = summaries.find((x) => x.key === key);
-    if (!s) return result.parent ? childCountLabel : t('count');
-    return t('summaryLabel', { field: localizedLabel(s, locale), fn: t(`functions.${s.fn}`) });
-  };
-  const childCountLabel = t('countOf', { object: localizedLabel(result.object, locale) });
+  const summaryLabel = useSummaryLabel(result);
 
   return (
     <div className="flex flex-col gap-4" data-testid="report-result">
@@ -71,12 +83,15 @@ export function ReportResultView({ result }: { result: ReportResult }) {
   );
 }
 
-function TotalsTable({
+export function TotalsTable({
   result,
   summaryLabel,
+  plain = false,
 }: {
   result: ReportResult;
   summaryLabel: (key: string) => string;
+  /** Without a card of its own (inside a dashboard component). */
+  plain?: boolean;
 }) {
   const t = useTranslations('Reports');
   const locale = useLocale();
@@ -114,7 +129,7 @@ function TotalsTable({
   );
 
   return (
-    <section className={`${cardClass} overflow-x-auto`}>
+    <section className={plain ? undefined : `${cardClass} overflow-x-auto`}>
       <table className={tableClass} data-testid="report-totals">
         <caption className="sr-only">{t('groupTotals')}</caption>
         <thead>
@@ -216,7 +231,7 @@ function DetailTable({ result }: { result: ReportResult }) {
                   <tr data-testid="report-row">
                     {columns.map((c) => (
                       <td key={c.key} className={cn(c.numeric ? NUMBER : 'min-w-32')}>
-                        <Cell result={result} row={row} column={c} value={row.cells[c.key]} />
+                        <ReportCell result={result} row={row} column={c} value={row.cells[c.key]} />
                       </td>
                     ))}
                   </tr>
@@ -240,7 +255,7 @@ function groupLabels(groups: readonly ReportGroup[]): Map<string, string | null>
 }
 
 /** Record names link to their record. */
-function Cell({
+export function ReportCell({
   result,
   row,
   column,

@@ -36,7 +36,8 @@
   "Home": {
     "pageTitle": "Home",
     "greeting": "Hello, {name}",
-    "lead": "Welcome to NovaCRM."
+    "recent": "Recently viewed",
+    "noRecent": "There are no recently viewed records."
   },
   "Nav": {
     "label": "Main menu",
@@ -44,8 +45,7 @@
     "more": "More",
     "devBadge": "In dev",
     "devBadgeLabel": "Object in development (shown to admins only)",
-    "edit": "Edit navigation items",
-    "reports": "Reports"
+    "edit": "Edit navigation items"
   },
   "NavEditor": {
     "title": "Edit navigation items",
@@ -997,7 +997,8 @@
       "horizontal_bar": "Horizontal bar",
       "line": "Line",
       "donut": "Donut"
-    }
+    },
+    "usedByDashboards": "{count, plural, one {# dashboard uses} other {# dashboards use}} this report. The components that show it will stop working."
   },
   "FiscalYear": {
     "pageTitle": "Fiscal Year",
@@ -1008,5 +1009,90 @@
     "quarters": "Quarters: {list}",
     "saved": "The fiscal year was saved",
     "discardConfirm": "Your unsaved changes will be discarded. Continue?"
+  },
+  "Dashboards": {
+    "pageTitle": "Dashboards",
+    "new": "New Dashboard",
+    "editTitle": "Edit Dashboard",
+    "folderPublic": "Public dashboards",
+    "folderPrivate": "Private dashboards",
+    "publicHint": "Everyone can view them. Only administrators can edit and delete them.",
+    "empty": "There are no dashboards.",
+    "name": "Dashboard name",
+    "nameEn": "Dashboard name (English, optional)",
+    "description": "Description",
+    "default": "Default",
+    "makeDefault": "Set as default",
+    "defaultSaved": "\"{name}\" is now the default dashboard",
+    "runsAsViewer": "Numbers are calculated with the permissions of the user viewing the dashboard, so they can differ between users.",
+    "refresh": "Refresh",
+    "refreshing": "Refreshing…",
+    "lastUpdated": "Last updated: {time}",
+    "edit": "Edit",
+    "delete": "Delete",
+    "deleting": "Deleting…",
+    "deleteTitle": "Delete Dashboard",
+    "deleteConfirm": "Delete the dashboard \"{name}\"? Its reports and records are not deleted.",
+    "deletePublicConfirm": "Delete the public dashboard \"{name}\"? Nobody will be able to use it. Its reports and records are not deleted.",
+    "saved": "Dashboard \"{name}\" was saved",
+    "deleted": "Dashboard \"{name}\" was deleted",
+    "needsFix": "The report or field used here was deleted or changed. Edit the dashboard to fix it.",
+    "noAccess": "You do not have permission to see this.",
+    "openReport": "Open report: {title}",
+    "showData": "Show data",
+    "showChart": "Show chart",
+    "showDataOf": "Show data: {title}",
+    "showChartOf": "Show chart: {title}",
+    "chartLabel": "{title}: {type} chart, {measure}, {count, plural, one {# group} other {# groups}}",
+    "components": "Components ({count}/{max})",
+    "addComponent": "Add component",
+    "add": "Add",
+    "apply": "Apply",
+    "editComponentTitle": "Edit component",
+    "componentHint": "A component shows a saved report.",
+    "arrangeHint": "Drag the handle at the top left to move, the bottom right corner to resize. With the keyboard, use the ✥ button. Numbers are shown after saving.",
+    "noComponents": "Add at least one component.",
+    "fixComponents": "Fix the components with a red border.",
+    "type": "Type",
+    "types": {
+      "kpi": "Number (KPI)",
+      "bar": "Bar chart",
+      "horizontal_bar": "Horizontal bar chart",
+      "line": "Line chart",
+      "donut": "Donut chart",
+      "table": "Table"
+    },
+    "report": "Report",
+    "chooseReport": "Choose a report",
+    "reportHint": "Charts need a grouped report (summary format).",
+    "reportHintPublic": "A public dashboard can only use public reports. Charts need a grouped report (summary format).",
+    "value": "Value",
+    "fn": "Function",
+    "componentTitle": "Title",
+    "componentTitleEn": "Title (English, optional)",
+    "arrange": "Change position and size of {title}",
+    "editComponent": "Edit {title}",
+    "removeComponent": "Remove {title}",
+    "move": {
+      "left": "Move {title} left",
+      "right": "Move {title} right",
+      "up": "Move {title} up",
+      "down": "Move {title} down"
+    },
+    "size": {
+      "narrower": "Make {title} narrower",
+      "wider": "Make {title} wider",
+      "shorter": "Make {title} shorter",
+      "taller": "Make {title} taller"
+    },
+    "width": "Width",
+    "height": "Height",
+    "placed": "{title}: column {column}, row {row}, width {width}, height {height}",
+    "home": "Home dashboard",
+    "choose": "Dashboard",
+    "followDefault": "Default ({name})",
+    "noDefault": "Default (not set)",
+    "noneOnHome": "There is no dashboard to show.",
+    "open": "Open dashboard"
   }
 }
