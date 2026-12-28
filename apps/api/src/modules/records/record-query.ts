@@ -28,6 +28,9 @@ import type { RecordField } from './record-fields';
  *                            normalizeSearchText(): サクラ, ｻｸﾗ and さくら are the same)
  *   f.<Field>.<op>=<value>   eq · contains · gte · lte (repeat for several)
  *
+ * `view=…` (a list view) is resolved by RecordsService.prepareList(); its
+ * order is used when the query has no `sort`.
+ *
  * Only fields the caller can see may be sorted, searched or filtered.
  * Sorting casts by type (numeric, date, timestamptz, time, boolean; text
  * types use the ICU Japanese collation TEXT_SORT_COLLATION), blanks last in
@@ -80,7 +83,7 @@ export function textExpr(field: RecordField): RawBuilder<string | null> {
     : sql<string | null>`(r.data ->> ${field.apiName})`;
 }
 
-function typedExpr(field: RecordField): { expr: RawBuilder<unknown>; type: SqlType } {
+export function typedExpr(field: RecordField): { expr: RawBuilder<unknown>; type: SqlType } {
   const text = textExpr(field);
   if (field.systemColumn) {
     const column = sql.ref(`r.${field.systemColumn}`);
@@ -257,12 +260,14 @@ function filterCondition(
 /**
  * Parses the list query. `canSortByLookup(field)` says whether the related
  * object's names may be used to sort (the caller can read it).
+ * `defaultSort` replaces the default order (a list view's).
  * Throws 400 VALIDATION_FAILED with every problem in details.fields.
  */
 export function parseListQuery(
   query: Record<string, unknown>,
   fields: readonly RecordField[],
   canSortByLookup: (field: RecordField) => boolean,
+  defaultSort: SortSpec | null = null,
 ): ListQuery {
   const errors: FieldError[] = [];
   const visible = fields.filter((f) => f.visible);
@@ -293,7 +298,9 @@ export function parseListQuery(
     type: 'timestamptz',
   };
   const system = RECORD_SYSTEM_SORT_KEYS.find((k) => k.toLowerCase() === sortKey.toLowerCase());
-  if (system) {
+  if (query.sort === undefined && defaultSort) {
+    sort = defaultSort;
+  } else if (system) {
     sort = {
       ...sort,
       key: system,

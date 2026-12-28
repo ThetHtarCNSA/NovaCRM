@@ -28,6 +28,7 @@ import {
   validateFieldValue,
 } from '@novacrm/shared';
 import { type RawBuilder, sql, type Selectable, type Transaction } from 'kysely';
+import { z } from 'zod';
 import { AppError, type FieldError } from '../../common/app-error';
 import type { AuthContext } from '../../common/http';
 import type { Database, RecordsTable } from '../../database/database';
@@ -43,7 +44,8 @@ import {
 import { decryptFieldValue, encryptFieldValue } from './field-crypto';
 import { FormulaValues } from './formula-values';
 import { applyDelete, collectDeleteSet, lockDeleteSet, planDelete } from './record-delete';
-import { encodeCursor, parseListQuery } from './record-query';
+import { loadListViews, resolveListView } from './list-view-store';
+import { encodeCursor, parseListQuery, type SortSpec, typedExpr } from './record-query';
 import { loadRecordFields, type RecordField, storedValue } from './record-fields';
 import { writeFieldHistory } from './record-history';
 import { syncDetailOwners } from './record-owner';
@@ -134,21 +136,7 @@ export class RecordsService {
     query: Record<string, unknown>,
     extra: RawBuilder<boolean>[] = [],
   ): Promise<RecordListResponse> {
-    const readableTargets = new Map<string, boolean>();
-    for (const f of scope.fields) {
-      if (f.relatedObjectId) readableTargets.set(f.id, await scope.readable(f.relatedObjectId));
-    }
-    const { limit, sort, where, after } = parseListQuery(
-      query,
-      scope.fields,
-      (f) => readableTargets.get(f.id) === true,
-    );
-
-    let base = scope.trx
-      .selectFrom('records as r')
-      .where('r.object_id', '=', scope.object.id)
-      .where('r.is_deleted', '=', false);
-    for (const condition of [...extra, ...where]) base = base.where(condition);
+    const { limit, sort, after, base } = await this.prepareList(scope, query, extra);
 
     let q = base.selectAll('r').select(sql<string | null>`(${sort.expr})::text`.as('sort_value'));
     if (after) q = q.where(after);
@@ -168,6 +156,68 @@ export class RecordsService {
       records: await this.toDetails(scope, page),
       nextCursor: rows.length > limit && last ? encodeCursor(sort, last.sort_value, last.id) : null,
       totalCount: Number(count.n),
+    };
+  }
+
+  /**
+   * The records of a list: its view (`view=`), search, filters, `extra`
+   * conditions and order. Shared by the list, the Kanban board and the CSV export.
+   */
+  async prepareList(
+    scope: ObjectScope,
+    query: Record<string, unknown>,
+    extra: RawBuilder<boolean>[] = [],
+  ) {
+    const readableTargets = new Map<string, boolean>();
+    for (const f of scope.fields) {
+      if (f.relatedObjectId) readableTargets.set(f.id, await scope.readable(f.relatedObjectId));
+    }
+    const sortable = (f: RecordField) =>
+      SORTABLE_FIELD_TYPES.includes(f.type) &&
+      (!f.relatedObjectId || readableTargets.get(f.id) === true);
+    const view = await this.viewConditions(scope, single(query.view), sortable);
+    const { limit, sort, where, after } = parseListQuery(query, scope.fields, sortable, view.sort);
+    let base = scope.trx
+      .selectFrom('records as r')
+      .where('r.object_id', '=', scope.object.id)
+      .where('r.is_deleted', '=', false);
+    for (const condition of [...extra, ...view.where, ...where]) base = base.where(condition);
+    return { limit, sort, after, base };
+  }
+
+  /** Filter and default order of a list view; 404 when the caller has no such view. */
+  private async viewConditions(
+    scope: ObjectScope,
+    key: string | undefined,
+    sortable: (field: RecordField) => boolean,
+  ): Promise<{ where: RawBuilder<boolean>[]; sort: SortSpec | null }> {
+    const { userId } = scope.auth;
+    if (key === undefined || key === 'all') return { where: [], sort: null };
+    if (key === 'mine') return { where: [sql<boolean>`r.owner_id = ${userId}`], sort: null };
+    if (key === 'recent') {
+      const viewed = sql`(
+        select v.viewed_at from recent_records v where v.user_id = ${userId} and v.record_id = r.id
+      )`;
+      return {
+        where: [
+          sql<boolean>`r.id in (select v.record_id from recent_records v where v.user_id = ${userId})`,
+        ],
+        // Not a sort key of the query: only this view's own order.
+        sort: { key: 'viewedAt', dir: 'desc', expr: viewed, type: 'timestamptz' },
+      };
+    }
+    const [stored] = z.uuid().safeParse(key).success ? await loadListViews(scope, key) : [];
+    if (!stored) throw new AppError(404, 'NOT_FOUND');
+    const { view, where } = await resolveListView(scope, stored);
+    if (view.status === 'needs_fix') throw new AppError(409, 'LIST_VIEW_NEEDS_FIX');
+    if (view.status === 'no_access') throw new AppError(409, 'LIST_VIEW_NO_ACCESS');
+    const field = scope.fields.find((f) => f.apiName === view.sort?.field);
+    return {
+      where: where ? [where] : [],
+      sort:
+        view.sort && field && sortable(field)
+          ? { key: field.apiName, dir: view.sort.dir, ...typedExpr(field) }
+          : null,
     };
   }
 
@@ -588,6 +638,11 @@ export class RecordsService {
   /** API form of rows of the scope's object: only the fields the caller may see. */
   details(scope: ObjectScope, rows: RecordRow[]): Promise<RecordDetail[]> {
     return this.toDetails(scope, rows);
+  }
+
+  /** Scope of an object by name for reading; `write` waits for field changes under way. */
+  openScope(objectApiName: string, write = false, locale?: string): Promise<ObjectScope> {
+    return this.scope(objectApiName, 'read', locale, write);
   }
 
   // --- scope --------------------------------------------------------------------------

@@ -43,6 +43,14 @@ const ACTION_LABEL_KEY = {
   delete: 'delete',
 } as const satisfies Record<ObjectAction, string>;
 
+/** Permissions of the profile that are not about one object. */
+const GENERAL_PERMISSIONS = ['editActivities', 'exportData'] as const;
+
+const generalOf = (matrix: ProfileObjectPermissions | null) => ({
+  editActivities: matrix?.profile.editActivities ?? false,
+  exportData: matrix?.profile.exportData ?? false,
+});
+
 /** Setup > Roles & permissions: profile select + object permission matrix. */
 export function PermissionMatrix({ profiles, initial }: Props) {
   const t = useTranslations('Permissions');
@@ -52,15 +60,22 @@ export function PermissionMatrix({ profiles, initial }: Props) {
 
   const [saved, setSaved] = useState(initial);
   const [rows, setRows] = useState<ObjectPermissionRow[]>(initial?.permissions ?? []);
-  const [editActivities, setEditActivities] = useState(initial?.profile.editActivities ?? false);
+  const [general, setGeneral] = useState(() => generalOf(initial));
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<Status | null>(null);
 
-  const activitiesChanged = saved !== null && editActivities !== saved.profile.editActivities;
+  const savedGeneral = generalOf(saved);
+  const changedGeneral = Object.fromEntries(
+    GENERAL_PERMISSIONS.filter((key) => general[key] !== savedGeneral[key]).map((key) => [
+      key,
+      general[key],
+    ]),
+  );
   const dirty =
     saved !== null &&
-    (activitiesChanged || JSON.stringify(rows) !== JSON.stringify(saved.permissions));
+    (Object.keys(changedGeneral).length > 0 ||
+      JSON.stringify(rows) !== JSON.stringify(saved.permissions));
   const editable = saved?.editable ?? false;
   const busy = loading || saving;
 
@@ -85,7 +100,7 @@ export function PermissionMatrix({ profiles, initial }: Props) {
     if (result.ok) {
       setSaved(result.data);
       setRows(result.data.permissions);
-      setEditActivities(result.data.profile.editActivities);
+      setGeneral(generalOf(result.data));
     } else {
       showError(result.error.code, result.error.message);
     }
@@ -107,7 +122,7 @@ export function PermissionMatrix({ profiles, initial }: Props) {
     // Only the changed rows: objects deleted meanwhile do not fail the save.
     const body = {
       ...changedPermissionRows(saved.permissions, rows),
-      ...(activitiesChanged ? { editActivities } : {}),
+      ...changedGeneral,
     };
     const result = await apiRequest<ProfileObjectPermissions>(
       'PUT',
@@ -118,7 +133,7 @@ export function PermissionMatrix({ profiles, initial }: Props) {
     if (result.ok) {
       setSaved(result.data);
       setRows(result.data.permissions);
-      setEditActivities(result.data.profile.editActivities);
+      setGeneral(generalOf(result.data));
       setStatus({ kind: 'success', text: t('saved') });
     } else {
       showError(result.error.code, result.error.message);
@@ -210,22 +225,26 @@ export function PermissionMatrix({ profiles, initial }: Props) {
         </table>
         <div className="flex flex-col gap-1.5 px-3 py-3" data-testid="general-permissions">
           <h2 className="m-0 text-sm font-bold">{t('general')}</h2>
-          <label className="flex items-start gap-2 text-sm">
-            <Checkbox
-              className="mt-0.5 size-[18px]"
-              checked={editActivities}
-              disabled={!editable || busy}
-              onCheckedChange={(checked) => {
-                setStatus(null);
-                setEditActivities(checked === true);
-              }}
-              aria-describedby="edit-activities-hint"
-            />
-            <span className="font-semibold">{t('editActivities')}</span>
-          </label>
-          <p id="edit-activities-hint" className="m-0 pl-[26px] text-[13px] text-muted-foreground">
-            {t('editActivitiesHint')}
-          </p>
+          {GENERAL_PERMISSIONS.map((key) => (
+            <div key={key} className="flex flex-col gap-1.5">
+              <label className="flex items-start gap-2 text-sm">
+                <Checkbox
+                  className="mt-0.5 size-[18px]"
+                  checked={general[key]}
+                  disabled={!editable || busy}
+                  onCheckedChange={(checked) => {
+                    setStatus(null);
+                    setGeneral((g) => ({ ...g, [key]: checked === true }));
+                  }}
+                  aria-describedby={`${key}-hint`}
+                />
+                <span className="font-semibold">{t(key)}</span>
+              </label>
+              <p id={`${key}-hint`} className="m-0 pl-[26px] text-[13px] text-muted-foreground">
+                {t(`${key}Hint`)}
+              </p>
+            </div>
+          ))}
         </div>
         {editable && (
           <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#E5E5E5] px-3 py-3">

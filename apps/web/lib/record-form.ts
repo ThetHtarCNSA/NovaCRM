@@ -89,6 +89,24 @@ export function isEditable(
   return !isMasterLocked(field, initialStored);
 }
 
+/** Too large for a cell, or masked: edited in the form only. */
+const FORM_ONLY_TYPES: readonly FieldTypeKey[] = [
+  'long_text_area',
+  'rich_text_area',
+  'encrypted_text',
+];
+
+/** Whether the field of this record can be edited in the list (the same rules as in the form). */
+export function isInlineEditable(
+  field: RecordDescribeField,
+  describe: Pick<RecordObjectDescribe, 'recordNameType' | 'permissions'>,
+  record: Pick<RecordDetail, 'fields'>,
+): boolean {
+  if (!describe.permissions.edit) return false;
+  if (HIDDEN_TYPES.includes(field.type) || FORM_ONLY_TYPES.includes(field.type)) return false;
+  return isEditable(field, describe, record.fields[field.apiName]?.value);
+}
+
 // --- numbers ------------------------------------------------------------------------------
 
 /**

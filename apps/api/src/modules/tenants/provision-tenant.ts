@@ -170,6 +170,7 @@ export async function provisionTenant(
         view_encrypted_data: p.is_admin,
         // 「活動の編集」: an admin may change it later (not updated below).
         edit_activities: p.is_admin || p.api_name === 'standard_user',
+        export_data: p.is_admin || p.api_name === 'standard_user',
         ...p,
       })
       .onConflict((oc) =>

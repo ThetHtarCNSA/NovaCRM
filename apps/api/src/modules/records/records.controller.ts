@@ -1,5 +1,17 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Res,
+  StreamableFile,
+} from '@nestjs/common';
+import {
+  type KanbanResponse,
   type RecordDeletePreview,
   type RecordDeleteResult,
   type RecordDetail,
@@ -12,6 +24,10 @@ import {
 } from '@novacrm/shared';
 import { IdParamPipe } from '../../common/id-param.pipe';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
+import { CSV_CONTENT_TYPE } from '../../common/csv';
+import type { HttpResponse } from '../../common/http';
+import { contentDisposition } from './attachment-file';
+import { RecordBoardsService } from './record-boards.service';
 import { RecordsService } from './records.service';
 
 /**
@@ -21,7 +37,10 @@ import { RecordsService } from './records.service';
  */
 @Controller('records/:objectApiName')
 export class RecordsController {
-  constructor(private readonly records: RecordsService) {}
+  constructor(
+    private readonly records: RecordsService,
+    private readonly boards: RecordBoardsService,
+  ) {}
 
   @Get()
   list(
@@ -35,6 +54,31 @@ export class RecordsController {
   @Get('describe')
   describe(@Param('objectApiName') objectApiName: string): Promise<RecordObjectDescribe> {
     return this.records.describe(objectApiName);
+  }
+
+  /** The list as a board: view, q, sort and filters as in the list, groupBy, sumField, column + cursor. */
+  @Get('kanban')
+  kanban(
+    @Param('objectApiName') objectApiName: string,
+    @Query() query: Record<string, unknown>,
+  ): Promise<KanbanResponse> {
+    return this.boards.kanban(objectApiName, query);
+  }
+
+  /** The whole list as CSV (UTF-8 with BOM). Needs 「データのエクスポート」. */
+  @Get('export')
+  async exportCsv(
+    @Param('objectApiName') objectApiName: string,
+    @Query() query: Record<string, unknown>,
+    @Res({ passthrough: true }) response: HttpResponse,
+  ): Promise<StreamableFile> {
+    const { fileName, content } = await this.boards.exportCsv(objectApiName, query);
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    response.setHeader('Cache-Control', 'private, no-store');
+    return new StreamableFile(Buffer.from(content, 'utf8'), {
+      type: CSV_CONTENT_TYPE,
+      disposition: contentDisposition(fileName),
+    });
   }
 
   @Get(':id')

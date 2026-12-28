@@ -136,7 +136,9 @@
     "loading": "Loading…",
     "general": "General Permissions",
     "editActivities": "Edit Activities",
-    "editActivitiesHint": "Lets users create, edit and delete tasks and events. Users can complete tasks assigned to them without it."
+    "editActivitiesHint": "Lets users create, edit and delete tasks and events. Users can complete tasks assigned to them without it.",
+    "exportData": "Export Data",
+    "exportDataHint": "Lets users download the records of a list as a CSV file."
   },
   "SetupNavigation": {
     "pageTitle": "Navigation",
@@ -464,7 +466,14 @@
       "failedHint": "Click Recalculate to try again",
       "recalculate": "Recalculate",
       "requestFailed": "Could not start the recalculation."
-    }
+    },
+    "listViewsChecking": "Checking the list views that use this field…",
+    "listViewsUnknown": "The list views that use this field could not be checked.",
+    "listViewsWarning": "These list views use this field:",
+    "listViewShared": "\"{name}\" (shared)",
+    "listViewOwned": "\"{name}\" ({owner})",
+    "listViewInFilter": "used in the filter, so the view will need fixing",
+    "listViewInColumn": "removed from its columns, order and other settings"
   },
   "RecordList": {
     "search": "Search this list",
@@ -496,7 +505,84 @@
     "invalidState": "The list settings were not valid, so the first page is shown.",
     "saved": "\"{name}\" was saved",
     "formulaNotSortable": "Formula fields can't be sorted or filtered",
-    "backToRecord": "Back to \"{name}\""
+    "backToRecord": "Back to \"{name}\"",
+    "viewProblem": {
+      "needs_fix": "This list view needs fixing: a field used in its filter was deleted.",
+      "no_access": "This list view cannot be shown because its filter uses a field you do not have access to."
+    },
+    "viewProblemEdit": "Choose Edit in the list view settings to fix the filter.",
+    "viewProblemAsk": "Choose another list view or contact your administrator.",
+    "missingView": "That list view does not exist, so all records are shown.",
+    "noKanban": "The Kanban display needs a picklist field to group by."
+  },
+  "ListView": {
+    "select": "Select a list view",
+    "settings": "List view settings",
+    "viewAll": "All {plural}",
+    "viewMine": "My {plural}",
+    "viewRecent": "Recently Viewed",
+    "groupStandard": "Standard",
+    "groupMine": "My list views",
+    "groupShared": "Shared list views",
+    "needsFix": "Needs fixing",
+    "new": "New",
+    "edit": "Edit",
+    "rename": "Rename",
+    "delete": "Delete",
+    "newTitle": "New List View",
+    "editTitle": "Edit List View",
+    "dialogHint": "Choose which records are shown, the columns and the order.",
+    "name": "List view name",
+    "share": "Share with everyone",
+    "filter": "Filters",
+    "noConditions": "No filters (all records are shown)",
+    "condition": "Filter {number}",
+    "addCondition": "Add Filter",
+    "removeCondition": "Remove filter {number}",
+    "field": "Field",
+    "operator": "Operator",
+    "value": "Value",
+    "chooseField": "Choose a field",
+    "chooseEveryField": "Choose a field in every filter.",
+    "conditionProblem": {
+      "needs_fix": "The field was deleted. Choose another field or remove this filter.",
+      "no_access": "This filter uses a field you do not have access to. Choose another field or remove this filter."
+    },
+    "operators": {
+      "eq": "equals",
+      "neq": "not equal to",
+      "lt": "<",
+      "gt": ">",
+      "lte": "<=",
+      "gte": ">=",
+      "contains": "contains",
+      "not_contains": "does not contain",
+      "starts_with": "starts with",
+      "blank": "is blank",
+      "not_blank": "is not blank"
+    },
+    "checked": "Checked",
+    "unchecked": "Unchecked",
+    "logic": "Filter logic",
+    "logicHint": "Example: 1 AND (2 OR 3). When blank, records must match every filter.",
+    "columns": "Columns",
+    "addColumn": "Add column",
+    "order": "Order",
+    "sortField": "Sort by",
+    "sortDir": "Direction",
+    "newestFirst": "Newest first",
+    "asc": "Ascending",
+    "desc": "Descending",
+    "kanban": "Kanban",
+    "groupBy": "Group by",
+    "sumField": "Total",
+    "automatic": "Automatic",
+    "saved": "List view \"{name}\" was saved",
+    "deleted": "List view \"{name}\" was deleted",
+    "renameTitle": "Rename List View",
+    "deleteTitle": "Delete List View",
+    "deleteConfirm": "Delete the list view \"{name}\"? No records are deleted.",
+    "deleteSharedConfirm": "Delete the shared list view \"{name}\"? Nobody will be able to use it any more. No records are deleted."
   },
   "RecordPage": {
     "backToList": "Back to {plural}",
@@ -748,5 +834,32 @@
     "noTasks": "No open tasks",
     "moreTasks": "{count, plural, one {# more task} other {# more tasks}}",
     "newTaskPlaceholder": "Add a task"
+  },
+  "ListToolbar": {
+    "display": "Display",
+    "table": "Table",
+    "kanban": "Kanban",
+    "groupBy": "Group by",
+    "sum": "Total",
+    "export": "Export CSV",
+    "exporting": "Exporting…"
+  },
+  "Kanban": {
+    "blank": "(None)",
+    "inactive": "(Inactive)",
+    "count": "{count, number}",
+    "move": "Move",
+    "moveCard": "Move \"{name}\"",
+    "moveFailed": "\"{name}\" could not be moved: {reason}",
+    "more": "Show more",
+    "loading": "Loading…",
+    "dragInstructions": "Use the Move button to move a card.",
+    "dragStart": "Picked up \"{name}\".",
+    "dragOver": "\"{name}\" is over \"{column}\".",
+    "dragEnd": "\"{name}\" was dropped on \"{column}\".",
+    "dragCancel": "Moving \"{name}\" was cancelled."
+  },
+  "InlineEdit": {
+    "edit": "Edit {field} of {name}"
   }
 }

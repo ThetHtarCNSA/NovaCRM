@@ -36,7 +36,14 @@ export default async function AppLayout({ children, params }: Props) {
       <AppHeader user={me.user} isAdmin={me.profile.isAdmin} />
       <AppNav navigation={navigation} />
       <main className="flex-1">
-        <CurrentUserProvider user={{ ...me.user, editActivities: me.profile.editActivities }}>
+        <CurrentUserProvider
+          user={{
+            ...me.user,
+            editActivities: me.profile.editActivities,
+            exportData: me.profile.exportData,
+            isAdmin: me.profile.isAdmin,
+          }}
+        >
           {children}
         </CurrentUserProvider>
       </main>

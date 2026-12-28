@@ -6,6 +6,9 @@ import { createContext, type ReactNode, useContext } from 'react';
 type CurrentUser = AuthMe['user'] & {
   /** 「活動の編集」 of the profile: may create ToDos and events. */
   editActivities: boolean;
+  /** 「データのエクスポート」 of the profile: may export lists as CSV. */
+  exportData: boolean;
+  isAdmin: boolean;
 };
 
 const CurrentUserContext = createContext<CurrentUser | null>(null);

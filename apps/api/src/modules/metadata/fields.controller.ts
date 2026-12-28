@@ -3,6 +3,7 @@ import {
   type CreateFieldInput,
   createFieldSchema,
   type FieldDetail,
+  type FieldListViewUsage,
   type PageLayoutSummary,
   type UpdateFieldInput,
   updateFieldSchema,
@@ -28,6 +29,15 @@ export class FieldsController {
     @Param('fieldApiName') fieldApiName: string,
   ): Promise<FieldDetail> {
     return this.fields.get(apiName, fieldApiName);
+  }
+
+  /** List views that use the field (columns, filters, order, Kanban): shown before a delete. */
+  @Get('fields/:fieldApiName/list-views')
+  listViews(
+    @Param('apiName') apiName: string,
+    @Param('fieldApiName') fieldApiName: string,
+  ): Promise<FieldListViewUsage[]> {
+    return this.fields.listViewUsage(apiName, fieldApiName);
   }
 
   @Post('fields')

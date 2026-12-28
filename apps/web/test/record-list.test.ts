@@ -15,25 +15,55 @@ import {
   sortState,
 } from '../lib/record-list';
 
-const base: ListState = { q: '', sort: null, dir: 'desc', cursors: [], skip: 0 };
+const base: ListState = {
+  view: null,
+  display: 'table',
+  group: null,
+  sum: null,
+  q: '',
+  sort: null,
+  dir: 'desc',
+  cursors: [],
+  skip: 0,
+};
 
 describe('list state in the URL', () => {
   it('parses defaults and ignores bad values', () => {
     expect(parseListState({})).toEqual(base);
     expect(
       parseListState({ q: '  さくら ', sort: 'Amount', dir: 'up', c: 'abc~bad!~d-e_f', skip: '2' }),
-    ).toEqual({ q: 'さくら', sort: 'Amount', dir: 'asc', cursors: ['abc', 'd-e_f'], skip: 2 });
+    ).toEqual({
+      ...base,
+      q: 'さくら',
+      sort: 'Amount',
+      dir: 'asc',
+      cursors: ['abc', 'd-e_f'],
+      skip: 2,
+    });
     // skip without cursors means nothing.
     expect(parseListState({ skip: '3' }).skip).toBe(0);
   });
 
   it('round-trips through the href', () => {
-    const state: ListState = { q: 'a&b', sort: 'Name', dir: 'desc', cursors: ['x', 'y'], skip: 1 };
+    const state: ListState = {
+      ...base,
+      q: 'a&b',
+      sort: 'Name',
+      dir: 'desc',
+      cursors: ['x', 'y'],
+      skip: 1,
+    };
     const href = listHref('Account', state);
     expect(href).toBe('/o/Account?q=a%26b&sort=Name&dir=desc&c=x%7Ey&skip=1');
     const params = Object.fromEntries(new URL(href, 'http://h').searchParams);
     expect(parseListState(params)).toEqual(state);
     expect(listHref('Account', base)).toBe('/o/Account');
+    const board: ListState = { ...base, view: 'mine', display: 'kanban', group: 'G', sum: 'S' };
+    const boardHref = listHref('Account', board);
+    expect(boardHref).toBe('/o/Account?view=mine&display=kanban&group=G&sum=S');
+    expect(parseListState(Object.fromEntries(new URL(boardHref, 'http://h').searchParams))).toEqual(
+      board,
+    );
   });
 
   it('a related list keeps the same state under its own path', () => {
@@ -43,11 +73,19 @@ describe('list state in the URL', () => {
   });
 
   it('builds the API query of the current page', () => {
-    const state: ListState = { q: 'x', sort: 'Amount', dir: 'asc', cursors: ['c1', 'c2'], skip: 0 };
+    const state: ListState = {
+      ...base,
+      q: 'x',
+      sort: 'Amount',
+      dir: 'asc',
+      cursors: ['c1', 'c2'],
+      skip: 0,
+    };
     expect(apiListQuery(state, 'en', 50)).toBe(
       'limit=50&locale=en&q=x&sort=Amount&dir=asc&cursor=c2',
     );
     expect(apiListQuery(base, 'ja', 50)).toBe('limit=50&locale=ja');
+    expect(apiListQuery({ ...base, view: 'mine' }, 'ja', 50)).toBe('limit=50&locale=ja&view=mine');
   });
 });
 

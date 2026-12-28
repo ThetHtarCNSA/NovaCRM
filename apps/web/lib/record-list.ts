@@ -1,4 +1,4 @@
-import type { RecordDescribeField, RecordDetail } from '@novacrm/shared';
+import type { ListViewDisplay, RecordDescribeField, RecordDetail } from '@novacrm/shared';
 
 /*
  * List view (/o/[objectApiName]) state and cell links. Kept free of React for
@@ -6,6 +6,9 @@ import type { RecordDescribeField, RecordDetail } from '@novacrm/shared';
  *
  * All list state lives in the URL, so reload, links and the browser's Back
  * button work:
+ *   view=…       list view: all, mine, recent or an id (none: the one used last)
+ *   display=kanban  the Kanban board instead of the table
+ *   group=, sum=    its picklist and currency field, when changed on the board
  *   q=…          search text
  *   sort=Amount  sort key (a sortable field api_name); dir=asc|desc
  *   c=c1~c2~c3   cursor history: the API cursor of every page after the first,
@@ -26,6 +29,12 @@ export const MAX_CURSOR_HISTORY_CHARS = 6000;
 export type SortDir = 'asc' | 'desc';
 
 export interface ListState {
+  /** null on related lists, and until the page has chosen the view (resolveListView()). */
+  view: string | null;
+  display: ListViewDisplay;
+  /** Kanban fields chosen on the board; null = the view's own. */
+  group: string | null;
+  sum: string | null;
   q: string;
   /** null = the API default (newest first). */
   sort: string | null;
@@ -47,6 +56,12 @@ function first(value: string | string[] | undefined): string | undefined {
 /** Locale-less path of an object's list. */
 export function objectListPath(objectApiName: string): string {
   return `${OBJECT_PATH_PREFIX}/${encodeURIComponent(objectApiName)}`;
+}
+
+/** API path of an object's list views, or of one of them. */
+export function listViewsPath(objectApiName: string, id?: string): string {
+  const path = `/records/${encodeURIComponent(objectApiName)}/list-views`;
+  return id === undefined ? path : `${path}/${encodeURIComponent(id)}`;
 }
 
 /** Locale-less path of a record page. */
@@ -77,7 +92,17 @@ export function parseListState(params: SearchParams): ListState {
     .filter((c) => CURSOR_PATTERN.test(c));
   const skipText = first(params.skip) ?? '';
   const skip = /^\d{1,6}$/.test(skipText) && cursors.length > 0 ? Number(skipText) : 0;
-  return { q, sort, dir, cursors, skip };
+  return {
+    view: first(params.view)?.trim() || null,
+    display: first(params.display) === 'kanban' ? 'kanban' : 'table',
+    group: first(params.group)?.trim() || null,
+    sum: first(params.sum)?.trim() || null,
+    q,
+    sort,
+    dir,
+    cursors,
+    skip,
+  };
 }
 
 /** 1-based number of the current page. */
@@ -88,6 +113,10 @@ export function pageNumber(state: ListState): number {
 /** Query string of a list state (no leading "?"; '' for the default state). */
 export function listQueryString(state: ListState): string {
   const params = new URLSearchParams();
+  if (state.view) params.set('view', state.view);
+  if (state.display === 'kanban') params.set('display', 'kanban');
+  if (state.group) params.set('group', state.group);
+  if (state.sum) params.set('sum', state.sum);
   if (state.q) params.set('q', state.q);
   if (state.sort) {
     params.set('sort', state.sort);
@@ -114,6 +143,7 @@ export function listHrefAt(path: string, state: ListState): string {
 /** Query string for GET /records/:object of the current page. */
 export function apiListQuery(state: ListState, locale: string, limit: number): string {
   const params = new URLSearchParams({ limit: String(limit), locale });
+  if (state.view) params.set('view', state.view);
   if (state.q) params.set('q', state.q);
   if (state.sort) {
     params.set('sort', state.sort);
@@ -121,6 +151,18 @@ export function apiListQuery(state: ListState, locale: string, limit: number): s
   }
   const cursor = state.cursors.at(-1);
   if (cursor) params.set('cursor', cursor);
+  return params.toString();
+}
+
+/** Query string of the CSV export: the whole list, whatever the page. */
+export function exportQuery(state: ListState, locale: string): string {
+  const params = new URLSearchParams({ locale });
+  if (state.view) params.set('view', state.view);
+  if (state.q) params.set('q', state.q);
+  if (state.sort) {
+    params.set('sort', state.sort);
+    params.set('dir', state.dir);
+  }
   return params.toString();
 }
 
@@ -147,9 +189,16 @@ export function previousPageState(state: ListState): ListState | null {
 /**
  * State after clicking a column header: a new column sorts ascending, the
  * current one flips direction. Sorting starts again from the first page.
+ * `current` is the order shown now (a list view may have its own).
  */
-export function sortState(state: ListState, apiName: string): ListState {
-  const dir: SortDir = state.sort === apiName && state.dir === 'asc' ? 'desc' : 'asc';
+export function sortState(
+  state: ListState,
+  apiName: string,
+  current: { field: string; dir: SortDir } | null = state.sort
+    ? { field: state.sort, dir: state.dir }
+    : null,
+): ListState {
+  const dir: SortDir = current?.field === apiName && current.dir === 'asc' ? 'desc' : 'asc';
   return { ...state, sort: apiName, dir, cursors: [], skip: 0 };
 }
 

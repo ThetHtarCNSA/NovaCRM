@@ -489,7 +489,7 @@ Its `reservedWidth` keeps room at the right end for the ✏️ button (personal 
      `insertRecords()` does not do this (the caller gives the owner). Undelete must sync the owners again.
    - Note (from 6-B): `GET /users/lookup` (every signed-in user) returns only `{ id, name, secondary }` of active users
      (secondary = role, else the email's local part). Never add account data; `GET /users` stays admin-only.
-   - Backlog (from 6-B): **change the owner of many records at once** in the list view (consider in 6-E).
+   - Backlog (from 6-B): **change the owner of many records at once** in the list view (not done in 6-E).
    - **6-C Global search** (migration `0015`): header search box (`components/search/global-search.tsx`), results
      page `/search?q=`, 最近使ったデータ. API in `apps/api/src/modules/search/`: `GET /search/suggest` (8 records),
      `GET /search` (a section per object, `object` + `cursor` for more), `GET /search/recent`,
@@ -509,7 +509,7 @@ Its `reservedWidth` keeps room at the right end for the ✏️ button (personal 
      `GLOBAL_SEARCH_FIELD_TYPES` and to `record_search_content()` (new migration).
    - Note (from 6-C): **OpenSearch** (kuromoji) can later replace `search_records()` as the source of candidates;
      the RLS read and the FLS check in the API must stay.
-   - Note (from 6-C): `recent_records` keeps 50 per user. Only the record page sends `viewed` (once per page view, from
+   - Note (from 6-C): `recent_records` keeps 50 per user **and object** (since 6-E). Only the record page sends `viewed` (once per page view, from
      the browser): reading a record through the API or a prefetch does not count.
    - **6-D Activities** (migration `0016`): ToDos (`kind = task`) and 行動 (`kind = event`) in one table
      `activities`; API in `apps/api/src/modules/activities/`, web in `components/activities/`, logic without React in
@@ -531,5 +531,28 @@ Its `reservedWidth` keeps room at the right end for the ✏️ button (personal 
    - Note (from 6-D): notes are unchanged. On objects with activities they are in the panel's メモ tab and the section below
      shows 添付ファイル only (`NotesAttachmentsSection` `part`); without activities both are in one section.
    - Backlog (from 6-D): calendar view, reminders, recurring activities, activities in global search and reports.
+   - **6-E List views, Kanban, inline edit, CSV** (migration `0017`: `list_views`, `list_view_columns`,
+     `list_view_filters`, `user_list_view_state`, `profiles.export_data`). A view is `all`, `mine`, `recent` or an id
+     (`?view=`). API: `/records/:object/list-views` (`PUT last` remembers the view and テーブル / かんばん per user),
+     `GET /records/:object/kanban`, `GET /records/:object/export`. Web: `components/records/list/`, logic without React in
+     `lib/list-view.ts` and `lib/kanban.ts`.
+   - Note (from 6-E): the filter engine is shared: `packages/shared/src/filters.ts` (operators per type, value checks) and
+     `filter-logic.ts` (`1 AND (2 OR 3)`; mixing AND / OR needs parentheses); its SQL is `records/filter-sql.ts`. Reports (6-F)
+     must use it. Negative operators include blanks. Date/Time conditions are days in the tenant's time zone.
+   - Note (from 6-E): **relative dates (今日, 今月, …) are added in 6-F**, in `resolveDateRange()` (`filters.ts`), the only place
+     that turns a date condition into days: list views then have them without changes of their own.
+   - Note (from 6-E): everyone creates private views; only admins share (with everyone) and change shared ones. A view that
+     filters by a deleted field is 要修正 (`needs_fix`), by a field hidden from the caller `no_access`: both show a
+     message, **never the unfiltered list**. Hidden columns are just left out. Deleting a field warns with the views
+     that use it (`GET /metadata/objects/:o/fields/:f/list-views`).
+   - Note (from 6-E): Kanban groups by a picklist and sums a number field (Opportunity: Stage, Amount), 50 cards per
+     column. Moving a card and inline edit are the normal record `PATCH`; a refused move goes back with its reason. Inline
+     edit reuses `FIELD_INPUTS` (`isInlineEditable()`); long text, rich text and encrypted fields only in the form.
+   - Note (from 6-E): CSV (`apps/api/src/common/csv.ts`, UTF-8 with BOM) has the view's columns and order, at most 10,000
+     rows (more = 422 `EXPORT_TOO_MANY_ROWS`, never a partial file). Texts starting with `= + - @` Tab CR get a `'`,
+     except numbers and phone values matching `^[+0-9\-\s()]+$`. It needs the profile permission
+     **「データのエクスポート」** (`profiles.export_data`, `PermissionService.canExportData()`; admins always, Standard User on,
+     Read Only off). **The report CSV export of 6-F must check the same permission and use the same `csvFile()`.**
+   - Backlog (from 6-E): exports of more than 10,000 rows as a background job (BullMQ) with a notification when done.
 7. Japanese/English polish, e2e tests, demo deploy (Render + Neon + Vercel).
 8. Production on AWS Tokyo (ap-northeast-1) — later, after approval.

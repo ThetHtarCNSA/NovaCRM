@@ -654,7 +654,7 @@ describe('recently viewed records', () => {
     expect(await view('Account', b, adminB)).toBe(404);
   });
 
-  it(`keeps the last ${SEARCH_LIMITS.recentKept} per user, shows ${SEARCH_LIMITS.recentLimit}`, async () => {
+  it(`keeps the last ${SEARCH_LIMITS.recentKept} per user and object, shows ${SEARCH_LIMITS.recentLimit}`, async () => {
     const o = await createObject();
     const total = SEARCH_LIMITS.recentKept + 5;
     await bulk(
@@ -672,6 +672,13 @@ describe('recently viewed records', () => {
     const last = await Promise.all(records.slice(-5).map((r) => view(o.apiName, r.id, adminA)));
     expect(last).toEqual([204, 204, 204, 204, 204]);
     expect(await kept(A.admin.id)).toBe(SEARCH_LIMITS.recentKept);
+    // The limit is per object: records of another one do not push these out.
+    const second = await createObject();
+    const other = await create(second.apiName, { Name: 'other' });
+    expect(await view(second.apiName, other, adminA)).toBe(204);
+    expect(await kept(A.admin.id)).toBe(SEARCH_LIMITS.recentKept + 1);
+    expect((await recent(adminA))[0]?.name).toBe('other');
+    await call(api, `/records/${second.apiName}/${other}`, { method: 'DELETE', token: adminA });
     const shown = await recent(adminA);
     expect(shown).toHaveLength(SEARCH_LIMITS.recentLimit);
     expect(shown.slice(5).map((r) => r.name)).toEqual(['V49', 'V48', 'V47', 'V46', 'V45']);

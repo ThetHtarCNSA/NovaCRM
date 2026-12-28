@@ -79,6 +79,8 @@ export interface ProfileSummary {
   isSystem: boolean;
   /** 「活動の編集」: may create, change and delete ToDos and events. Always true for admins. */
   editActivities: boolean;
+  /** 「データのエクスポート」: may export lists (and reports) as CSV. Always true for admins. */
+  exportData: boolean;
 }
 
 /** Response of GET/PUT /profiles/:id/object-permissions. */
@@ -107,6 +109,8 @@ export const updateObjectPermissionsSchema = z.strictObject({
     .max(MAX_PERMISSION_ROWS),
   /** 「活動の編集」 of the profile; left out = unchanged. */
   editActivities: z.boolean().optional(),
+  /** 「データのエクスポート」 of the profile; left out = unchanged. */
+  exportData: z.boolean().optional(),
 });
 
 export type UpdateObjectPermissionsInput = z.output<typeof updateObjectPermissionsSchema>;

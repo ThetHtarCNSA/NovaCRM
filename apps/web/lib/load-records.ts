@@ -2,6 +2,8 @@ import type {
   ActivityListResponse,
   ActivitySection,
   AttachmentListResponse,
+  KanbanResponse,
+  ListViewsResponse,
   NoteListResponse,
   RecordDetail,
   RecordHistoryResponse,
@@ -44,6 +46,10 @@ const fetchDescribe = cache((apiName: string, locale: string): Promise<RecordObj
 export const loadDescribe = (apiName: string, locale: string): Promise<RecordObjectDescribe> =>
   orNotFound(() => fetchDescribe(apiName, locale));
 
+/** The list views the user can choose, and the one used last. */
+export const loadListViews = (apiName: string, locale: string): Promise<ListViewsResponse> =>
+  orNotFound(() => apiGet<ListViewsResponse>(`${objectPath(apiName)}/list-views`, locale));
+
 /**
  * One page of GET /records/:object. Returns null when the API refuses the
  * list parameters (400, e.g. an outdated cursor or a field no longer
@@ -57,6 +63,22 @@ export async function loadRecordList(
   try {
     return await orNotFound(() =>
       apiGet<RecordListResponse>(`${objectPath(apiName)}?${query}`, locale),
+    );
+  } catch (error) {
+    if (error instanceof ServerApiError && error.status === 400) return null;
+    throw error;
+  }
+}
+
+/** The list as a board; null when the API refuses the parameters (like loadRecordList). */
+export async function loadKanban(
+  apiName: string,
+  query: string,
+  locale: string,
+): Promise<KanbanResponse | null> {
+  try {
+    return await orNotFound(() =>
+      apiGet<KanbanResponse>(`${objectPath(apiName)}/kanban?${query}`, locale),
     );
   } catch (error) {
     if (error instanceof ServerApiError && error.status === 400) return null;

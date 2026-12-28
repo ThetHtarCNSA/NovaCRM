@@ -12,6 +12,7 @@ import { TenantDbService } from '../../database/tenant-db.service';
 
 /** Admin profiles always have the permission, whatever the column says. */
 const EDIT_ACTIVITIES = sql<boolean>`is_admin or edit_activities`.as('editActivities');
+const EXPORT_DATA = sql<boolean>`is_admin or export_data`.as('exportData');
 
 /** Profiles and their object permissions (Setup > Roles & permissions). */
 @Injectable()
@@ -32,6 +33,7 @@ export class ProfilesService {
           'is_admin as isAdmin',
           'is_system as isSystem',
           EDIT_ACTIVITIES,
+          EXPORT_DATA,
         ])
         // Admin profiles first, then standard (system) profiles, then by API name.
         .orderBy('is_admin', 'desc')
@@ -89,7 +91,7 @@ export class ProfilesService {
 
   /**
    * Saves the given rows (objects not listed are left unchanged) and, when
-   * sent, the profile's 「活動の編集」. Each row is
+   * sent, the profile's 「活動の編集」 and 「データのエクスポート」. Each row is
    * normalized first (Create/Edit/Delete imply Read, Delete implies Edit).
    */
   async updateObjectPermissions(
@@ -154,10 +156,10 @@ export class ProfilesService {
         )
         .execute();
     }
-    if (input.editActivities !== undefined) {
+    if (input.editActivities !== undefined || input.exportData !== undefined) {
       await trx
         .updateTable('profiles')
-        .set({ edit_activities: input.editActivities })
+        .set({ edit_activities: input.editActivities, export_data: input.exportData })
         .where('id', '=', profileId)
         .execute();
     }
@@ -176,6 +178,7 @@ export class ProfilesService {
         'is_admin as isAdmin',
         'is_system as isSystem',
         EDIT_ACTIVITIES,
+        EXPORT_DATA,
       ])
       .where('id', '=', id)
       .executeTakeFirst();

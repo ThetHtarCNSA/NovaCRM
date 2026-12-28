@@ -34,6 +34,8 @@ export interface AuthMe {
     isAdmin: boolean;
     /** May create and change ToDos and events (always true for admins). */
     editActivities: boolean;
+    /** May export data as CSV (always true for admins). */
+    exportData: boolean;
   };
   role: { id: string; apiName: string; labelJa: string; labelEn: string } | null;
   locale: 'ja' | 'en';
