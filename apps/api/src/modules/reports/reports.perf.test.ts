@@ -67,6 +67,8 @@ beforeAll(async () => {
 afterAll(async () => {
   await api?.app.close();
   await owner.deleteFrom('tenants').where('slug', 'like', `reports-perf-${run}-%`).execute();
+  // The next suite must not read over 70,000 dead rows (its analyze cancels the autovacuum).
+  await sql`vacuum analyze records, record_search`.execute(owner);
   await owner.destroy();
 });
 

@@ -10,6 +10,7 @@ import {
   isKanbanGroupField,
   isKanbanSumField,
   type ListView,
+  type ListViewCondition,
   type ListViewsResponse,
   needsFilterValue,
   parseFilterLogic,
@@ -137,13 +138,7 @@ export function listViewForm(
   return {
     name: view?.name ?? '',
     shared: view?.shared ?? false,
-    conditions: (view?.conditions ?? []).map((c, key) => ({
-      key,
-      field: c.field ?? '',
-      operator: c.operator,
-      values: c.values,
-      problem: c.status === 'ok' ? null : c.status,
-    })),
+    conditions: conditionForms(view?.conditions ?? []),
     logic: view?.logic ?? '',
     columns: view && view.columns.length > 0 ? view.columns : describe.listColumns,
     sortField: view?.sort?.field ?? '',
@@ -163,11 +158,14 @@ export function withConditionField(
   return { ...condition, field: field.apiName, operator, values, problem: null };
 }
 
-/** Body of POST / PUT …/list-views. A condition without a field is refused by the API. */
-export function listViewBody(form: ListViewForm, fields: readonly RecordDescribeField[]) {
+type FilterForm = Pick<ListViewForm, 'conditions' | 'logic'>;
+
+/** The filter part of a list view or report body. */
+export function filterBody(
+  form: FilterForm,
+  fields: readonly Pick<RecordDescribeField, 'apiName' | 'type'>[],
+) {
   return {
-    name: form.name.trim(),
-    shared: form.shared,
     conditions: form.conditions.map((c): FilterCondition => {
       const type = fields.find((f) => f.apiName === c.field)?.type;
       const numeric = type !== undefined && filterValueKind(type) === 'number';
@@ -179,6 +177,25 @@ export function listViewBody(form: ListViewForm, fields: readonly RecordDescribe
       };
     }),
     logic: form.conditions.length > 0 ? form.logic.trim() || null : null,
+  };
+}
+
+/** The editor's rows of stored conditions. */
+export const conditionForms = (conditions: readonly ListViewCondition[]): ConditionForm[] =>
+  conditions.map((c, key) => ({
+    key,
+    field: c.field ?? '',
+    operator: c.operator,
+    values: c.values,
+    problem: c.status === 'ok' ? null : c.status,
+  }));
+
+/** Body of POST / PUT …/list-views. A condition without a field is refused by the API. */
+export function listViewBody(form: ListViewForm, fields: readonly RecordDescribeField[]) {
+  return {
+    name: form.name.trim(),
+    shared: form.shared,
+    ...filterBody(form, fields),
     columns: form.columns,
     sort: form.sortField ? { field: form.sortField, dir: form.sortDir } : null,
     kanban: { groupBy: form.groupBy || null, sumField: form.sumField || null },
@@ -186,7 +203,7 @@ export function listViewBody(form: ListViewForm, fields: readonly RecordDescribe
 }
 
 /** The problem of the filter logic as typed; null when it is fine or blank. */
-export function filterLogicProblem(form: ListViewForm, locale: string): string | null {
+export function filterLogicProblem(form: FilterForm, locale: string): string | null {
   if (form.conditions.length === 0 || form.logic.trim() === '') return null;
   const result = parseFilterLogic(form.logic.trim(), form.conditions.length);
   if (result.ok) return null;
